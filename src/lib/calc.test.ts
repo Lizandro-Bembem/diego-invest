@@ -115,11 +115,42 @@ it('distribui por categoria somando 100%', () => {
   expect(calc.distribuicao([])).toEqual([])
 })
 
-const exemplo = { ...criarVazio(hoje), ativos: [ativo()], movimentacoes: [mov('aporte', 1000, '2026-01-10')] }
+const exemplo = { ...criarVazio(), ativos: [ativo()], movimentacoes: [mov('aporte', 1000, '2026-01-10')] }
+
+describe('virada do ano', () => {
+  it('depois de dezembro vem janeiro do ano seguinte', () => {
+    const virada = calc.listarMeses(3, new Date(2026, 11, 19), 1)
+    expect(virada.map((m) => [m.rotulo, m.nome])).toEqual([
+      ['nov', 'novembro de 2026'],
+      ['dez', 'dezembro de 2026'],
+      ['jan/27', 'janeiro de 2027'],
+    ])
+  })
+  it('os meses vão da primeira compra até hoje', () => {
+    const contar = (dataCompra: string) => calc.mesesDaCarteira([ativo({ dataCompra })], hoje, 24)
+    expect(contar('2025-04-30')).toHaveLength(15)
+    expect(contar('2025-04-30')[0].chave).toBe('2025-04')
+    expect(contar('2026-06-01')).toHaveLength(6)
+    expect(contar('2010-01-01')).toHaveLength(24)
+    expect(calc.mesesDaCarteira([], hoje, 24)).toHaveLength(6)
+  })
+  it('a meta passa para o ano novo sem mudar a anterior', () => {
+    const metas = [{ valorAlvo: 5000, ano: 2026 }, { valorAlvo: 3000, ano: 2025 }]
+    expect(calc.metaDoAno(metas, 2027)).toEqual({ valorAlvo: 5000, ano: 2027 })
+    expect(calc.metaDoAno(metas, 2025)).toEqual({ valorAlvo: 3000, ano: 2025 })
+    expect(calc.metaDoAno([], 2027)).toEqual({ valorAlvo: 0, ano: 2027 })
+  })
+})
 
 describe('backup', () => {
+  it('troca preferências antigas: tema do sistema e ocultar tudo', () => {
+    const { ocultos: _, ...config } = exemplo.config
+    const r = lerBackup(JSON.stringify({ ...exemplo, config: { ...config, tema: 'sistema', ocultarValores: true } }))
+    expect(r.ok && r.dados.config.tema).toBe('claro')
+    expect(r.ok && r.dados.config.ocultos).toEqual(expect.arrayContaining(['patrimonio', 'salario', 'ativo:a']))
+  })
   it('backup volta igual ao que foi salvo', () => {
-    expect(lerBackup(gerarBackup(exemplo))).toMatchObject({ ok: true, versao: 2, dados: exemplo })
+    expect(lerBackup(gerarBackup(exemplo))).toMatchObject({ ok: true, versao: 3, dados: exemplo })
   })
   it('remove investimentos de exemplo intactos e preserva os que a pessoa mexeu', () => {
     const btc = ativo({ id: 'exemplo-8', nome: 'Bitcoin', valorInvestido: 6000, valorAtual: 5300 })
@@ -132,12 +163,13 @@ describe('backup', () => {
         { ...mov('rendimento', -240, '2026-05-01'), id: 'exemplo-mov-61', ativoId: btc.id },
         { ...mov('rendimento', 5, '2026-05-01'), id: 'minha', ativoId: petr.id },
       ],
+      metas: undefined,
       meta: { valorAlvo: 100000, ano: 2026 },
     }
-    const r = lerBackup(gerarBackup(antigo))
+    const r = lerBackup(JSON.stringify(antigo))
     expect(r.ok && r.dados.ativos.map((a) => a.id)).toEqual(['a', petr.id])
     expect(r.ok && r.dados.movimentacoes.map((m) => m.ativoId)).toEqual(['a', petr.id])
-    expect(r.ok && r.dados.meta.valorAlvo).toBe(0)
+    expect(r.ok && r.dados.metas).toEqual([])
   })
   it('rejeita backups inválidos', () => {
     const d = exemplo
@@ -149,7 +181,9 @@ describe('backup', () => {
     expect(com({ ativos: [{ ...d.ativos[0], valorAtual: '10' }], movimentacoes: [] })).toBe(false)
     expect(com({ ativos: [{ ...d.ativos[0], dataCompra: '2026-02-31' }], movimentacoes: [] })).toBe(false)
     expect(com({ ativos: [] })).toBe(false)
-    expect(com({ meta: { valorAlvo: -1, ano: 2026 } })).toBe(false)
+    expect(com({ metas: [{ valorAlvo: -1, ano: 2026 }] })).toBe(false)
+    expect(com({ metas: undefined, meta: { valorAlvo: -1, ano: 2026 } })).toBe(false)
+    expect(com({ pagamentos: [{ id: 'p', valor: 0, data: '2026-01-01' }] })).toBe(false)
     expect(com({ config: { ...d.config, foto: 'https://exemplo.com/a.png' } })).toBe(false)
     expect(ler({ app: 'outro', versao: 2, dados: d })).toBe(false)
     expect(lerBackup(JSON.stringify({ app: 'diego-invest', versao: 99, dados: d }))).toMatchObject({
@@ -158,12 +192,13 @@ describe('backup', () => {
     })
   })
   it('lê arquivos da versão 1 completando o que faltava', () => {
-    const { ativos, movimentacoes, meta } = exemplo
+    const { ativos, movimentacoes } = exemplo
+    const meta = { valorAlvo: 5000, ano: 2025 }
     const antigo = { ativos, movimentacoes, meta, config: { nomeUsuario: 'Ana', cdiAnual: 12, ocultarValores: true } }
     expect(lerBackup(JSON.stringify(antigo))).toMatchObject({
       ok: true,
       versao: 1,
-      dados: { ativos, lancamentos: [], salarios: [], config: { nomeUsuario: 'Ana', cdiAnual: 12, tema: 'claro' } },
+      dados: { ativos, lancamentos: [], salarios: [], pagamentos: [], metas: [meta], config: { nomeUsuario: 'Ana', cdiAnual: 12, tema: 'claro' } },
     })
   })
 })

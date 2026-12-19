@@ -1,10 +1,14 @@
 import { CATEGORIAS } from '../types'
 import type { Ativo, Categoria, MetaAnual, Movimentacao, Status } from '../types'
+import { formatarMes } from './format'
 
 export interface Mes {
   /** aaaa-mm */
   chave: string
+  /** Curto, para o eixo; janeiro leva o ano. */
   rotulo: string
+  /** Por extenso, com o ano. */
+  nome: string
 }
 
 const NOMES_MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -23,8 +27,18 @@ export function isoLocal(d: Date): string {
 export function listarMeses(quantidade: number, hoje: Date, deslocamento = 0): Mes[] {
   return Array.from({ length: quantidade }, (_, i) => {
     const d = new Date(hoje.getFullYear(), hoje.getMonth() - quantidade + 1 + i + deslocamento, 1)
-    return { chave: isoLocal(d).slice(0, 7), rotulo: NOMES_MESES[d.getMonth()] }
+    const chave = isoLocal(d).slice(0, 7)
+    const rotulo = NOMES_MESES[d.getMonth()] + (d.getMonth() === 0 ? `/${chave.slice(2, 4)}` : '')
+    return { chave, rotulo, nome: formatarMes(chave) }
   })
+}
+
+/** Da primeira compra até hoje, com no mínimo 6 e no máximo `maximo` meses. */
+export function mesesDaCarteira(ativos: Ativo[], hoje: Date, maximo: number): Mes[] {
+  const primeira = ativos.reduce((menor, a) => (a.dataCompra < menor ? a.dataCompra : menor), isoLocal(hoje))
+  const [ano, mes] = primeira.split('-').map(Number)
+  const total = (hoje.getFullYear() - ano) * 12 + hoje.getMonth() + 2 - mes
+  return listarMeses(Math.min(Math.max(total, 6), maximo), hoje)
 }
 
 // Limites do mês para comparação de texto; "-31" serve para qualquer mês.
@@ -45,6 +59,12 @@ export function statusDe(rent: number): Status {
 }
 
 export const progressoMetaAtivo = (a: Ativo) => (a.metaValor ? Math.min(a.valorAtual / a.metaValor, 1) : undefined)
+
+/** Meta de um ano. Sem meta própria, vale o valor da mais recente antes dele. Zero: ainda não definida. */
+export function metaDoAno(metas: MetaAnual[], ano: number): MetaAnual {
+  const anteriores = metas.filter((m) => m.ano <= ano).sort((a, b) => b.ano - a.ano)
+  return { valorAlvo: anteriores[0]?.valorAlvo ?? 0, ano }
+}
 
 export const progressoMetaAnual = (patrimonio: number, meta: MetaAnual) =>
   meta.valorAlvo > 0 ? patrimonio / meta.valorAlvo : 0
@@ -90,6 +110,7 @@ export function valorEm(a: Ativo, movs: Movimentacao[], data: string): number {
 export const evolucaoPatrimonio = (ativos: Ativo[], movs: Movimentacao[], meses: Mes[]) =>
   meses.map((mes) => ({
     rotulo: mes.rotulo,
+    nome: mes.nome,
     valor: soma(ativos.map((a) => valorEm(a, movs, fimMes(mes)))),
   }))
 
@@ -97,7 +118,7 @@ export function evolucaoAtivo(a: Ativo, movs: Movimentacao[], meses: Mes[]) {
   const desdeCompra = meses.filter((m) => fimMes(m) >= a.dataCompra)
   const pontos = evolucaoPatrimonio([a], movs, desdeCompra)
   // Uma área precisa de dois pontos: o ativo comprado neste mês parte do valor investido.
-  return pontos.length === 1 ? [{ rotulo: 'compra', valor: a.valorInvestido }, ...pontos] : pontos
+  return pontos.length === 1 ? [{ rotulo: 'compra', nome: 'Na compra', valor: a.valorInvestido }, ...pontos] : pontos
 }
 
 export const evolucaoMensal = (movs: Movimentacao[], meses: Mes[]) =>
@@ -105,6 +126,7 @@ export const evolucaoMensal = (movs: Movimentacao[], meses: Mes[]) =>
     const doMes = movs.filter((m) => m.data.startsWith(mes.chave))
     return {
       rotulo: mes.rotulo,
+      nome: mes.nome,
       aporte: somaTipo(doMes, 'aporte'),
       resgate: somaTipo(doMes, 'resgate'),
       rendimento: somaTipo(doMes, 'rendimento'),
@@ -145,7 +167,7 @@ export function projetarCdi(patrimonio: number, cdiAnual: number, meses: Mes[]) 
     const pct = cdiProporcional(cdiAnual, new Date(ano, m, 0).getDate())
     const valor = saldo * pct
     saldo += valor
-    return { rotulo: mes.rotulo, pct, valor }
+    return { rotulo: mes.rotulo, nome: mes.nome, pct, valor }
   })
 }
 

@@ -1,35 +1,40 @@
-import { Bell, ChartNoAxesColumn, ChevronRight, Eye, EyeOff, PiggyBank } from 'lucide-react'
+import { Bell, ChartNoAxesColumn, ChevronRight, PiggyBank } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
+import { ConviteLembretes } from '../components/ConviteLembretes'
 import { GraficoBarras } from '../components/GraficoBarras'
+import { GraficoLinha } from '../components/GraficoLinha'
 import { BottomSheet } from '../components/BottomSheet'
 import { Card } from '../components/Card'
 import { CategoriaIcone } from '../components/CategoriaIcone'
 import { Logo } from '../components/Logo'
 import { Mercado } from '../components/Mercado'
 import { MoneyText } from '../components/MoneyText'
+import { Olho } from '../components/Olho'
 import { ResumoFluxo } from '../components/ResumoFluxo'
 import { StatusChip } from '../components/StatusChip'
 import * as calc from '../lib/calc'
 import { formatarMoeda, formatarPct, formatarPctSinal, saudacao } from '../lib/format'
 import { TEXTOS_LEMBRETE } from '../lib/lembretes'
-import { montarRelatorio } from '../lib/financas'
+import { montarRelatorio, salariosPendentes } from '../lib/financas'
 import { useDados } from '../lib/store'
+import { useHoje } from '../lib/useHoje'
+import { useOcultos } from '../lib/useOcultos'
 import { TIPOS_LEMBRETE } from '../types'
 import type { TipoLembrete } from '../types'
 
 export function Inicio() {
   const { dados, atualizar } = useDados()
-  const { ativos, movimentacoes, meta, config } = dados
+  const { ativos, movimentacoes, config } = dados
+  const { oculto } = useOcultos()
   const [alertasAbertos, setAlertasAbertos] = useState(false)
 
-  const hoje = new Date()
-  const oculto = config.ocultarValores
-  const meses = calc.listarMeses(6, hoje)
+  const hoje = useHoje()
+  const meta = calc.metaDoAno(dados.metas, hoje.getFullYear())
   const patrimonio = calc.patrimonioTotal(ativos)
   const rentAno = calc.rentabilidadePeriodo(ativos, movimentacoes, `${hoje.getFullYear()}-01-01`, calc.isoLocal(hoje))
-  const mensal = calc.evolucaoMensal(movimentacoes, meses)
+  const mensal = calc.evolucaoMensal(movimentacoes, calc.mesesDaCarteira(ativos, hoje, 12))
   const maiores = [...ativos].sort((a, b) => b.valorAtual - a.valorAtual).slice(0, 3)
 
   const alertas = ativos
@@ -43,6 +48,12 @@ export function Inicio() {
     alertas.push({ para: '/desempenho', texto: `Meta de ${meta.ano} atrasada: ${formatarPct(progresso)} concluída.` })
   }
 
+  const hojeIso = calc.isoLocal(hoje)
+  const aConfirmar = salariosPendentes(dados, hojeIso).length
+  if (aConfirmar > 0) {
+    alertas.push({ para: '/financas', texto: aConfirmar === 1 ? 'Um pagamento de salário espera sua confirmação.' : `${aConfirmar} pagamentos de salário esperam sua confirmação.` })
+  }
+
   const { lembretes } = config.notificacoes
   const pendentes = TIPOS_LEMBRETE.filter((t) => lembretes[t].pendente)
   const avisos = alertas.length + pendentes.length
@@ -52,7 +63,6 @@ export function Inicio() {
       const atual = { ...notificacoes.lembretes, [tipo]: { ...notificacoes.lembretes[tipo], pendente: false } }
       return { ...d, config: { ...d.config, notificacoes: { ...notificacoes, lembretes: atual } } }
     })
-  const hojeIso = calc.isoLocal(hoje)
   const mes = montarRelatorio(dados, 'mes', hojeIso, hojeIso)
 
   return (
@@ -75,7 +85,7 @@ export function Inicio() {
 
       <header>
         <h1 className="text-2xl font-semibold break-words">
-          {saudacao(hoje.getHours())}
+          {saudacao(new Date().getHours())}
           {config.nomeUsuario && `, ${config.nomeUsuario}`}
         </h1>
         <p className="suave text-xl font-medium">
@@ -86,17 +96,10 @@ export function Inicio() {
       <Card>
         <div className="flex items-center justify-between">
           <h2 className="suave text-sm font-medium">Patrimônio total</h2>
-          <button
-            type="button"
-            className="-my-2 -mr-2 flex size-11 items-center justify-center rounded-full text-slate"
-            aria-label={oculto ? 'Mostrar valores' : 'Ocultar valores'}
-            onClick={() => atualizar((d) => ({ ...d, config: { ...d.config, ocultarValores: !oculto } }))}
-          >
-            {oculto ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
-          </button>
+          <Olho className="-my-2 -mr-2" chave="patrimonio" nome="patrimônio" />
         </div>
         <p>
-          <MoneyText valor={patrimonio} className="text-4xl" />
+          <MoneyText valor={patrimonio} oculto={oculto('patrimonio')} className="text-4xl" />
         </p>
         <div className="mt-2 mb-4 flex items-center justify-between gap-2">
           <span className="suave text-sm">
@@ -104,12 +107,16 @@ export function Inicio() {
           </span>
           <StatusChip status={calc.statusDe(rentAno)} />
         </div>
-        <GraficoBarras
-          titulo="Patrimônio nos últimos 6 meses"
-          dados={calc.evolucaoPatrimonio(ativos, movimentacoes, meses)}
-          altura={170}
-          descrever={(b) => formatarMoeda(b.valor, oculto)}
-        />
+        {ativos.length > 0 ? (
+          <GraficoLinha
+            titulo="Patrimônio por mês"
+            dados={calc.evolucaoPatrimonio(ativos, movimentacoes, calc.mesesDaCarteira(ativos, hoje, 60))}
+            altura={180}
+            formatar={(v) => formatarMoeda(v, oculto('patrimonio'))}
+          />
+        ) : (
+          <p className="suave text-sm">Cadastre um investimento na Carteira para ver a evolução mês a mês.</p>
+        )}
       </Card>
 
       <Card>
@@ -124,35 +131,41 @@ export function Inicio() {
         </Link>
       </Card>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-3">
         <Card className="min-w-0 p-4">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-slate">
-            <PiggyBank size={20} aria-hidden className="text-gold-texto" /> Investido
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-medium text-slate">
+              <PiggyBank size={20} aria-hidden className="shrink-0 text-gold-texto max-[400px]:hidden" /> Investido
+            </h2>
+            <Olho className="-my-2 -mr-3" chave="investido" nome="total investido" />
+          </div>
           <p className="mt-2 mb-3">
-            <MoneyText valor={calc.totalInvestido(ativos)} className="text-lg" />
+            <MoneyText valor={calc.totalInvestido(ativos)} oculto={oculto('investido')} className="text-lg" />
           </p>
           <GraficoBarras
             mini
             titulo="Aportes por mês"
-            dados={mensal.map((m) => ({ rotulo: `Aportes em ${m.rotulo}`, valor: m.aporte }))}
+            dados={mensal.map((m) => ({ rotulo: m.rotulo, nome: m.nome, valor: m.aporte }))}
             altura={56}
-            descrever={(b) => formatarMoeda(b.valor, oculto)}
+            descrever={(b) => `${formatarMoeda(b.valor, oculto('investido'))} em aportes`}
           />
         </Card>
         <Card className="min-w-0 p-4">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-slate">
-            <ChartNoAxesColumn size={20} aria-hidden className="text-gold-texto" /> Rendimento
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-1.5 text-sm font-medium text-slate">
+              <ChartNoAxesColumn size={20} aria-hidden className="shrink-0 text-gold-texto max-[400px]:hidden" /> Rendimento
+            </h2>
+            <Olho className="-my-2 -mr-3 -ml-2" chave="rendimento" nome="rendimento total" />
+          </div>
           <p className="mt-2 mb-3">
-            <MoneyText valor={calc.rendimentoTotal(ativos)} className="text-lg" />
+            <MoneyText valor={calc.rendimentoTotal(ativos)} oculto={oculto('rendimento')} className="text-lg" />
           </p>
           <GraficoBarras
             mini
             titulo="Rendimento por mês"
-            dados={mensal.map((m) => ({ rotulo: `Em ${m.rotulo}`, valor: m.rendimento }))}
+            dados={mensal.map((m) => ({ rotulo: m.rotulo, nome: m.nome, valor: m.rendimento }))}
             altura={56}
-            descrever={(b) => formatarMoeda(b.valor, oculto)}
+            descrever={(b) => `${formatarMoeda(b.valor, oculto('rendimento'))} no mês`}
           />
         </Card>
       </div>
@@ -193,6 +206,7 @@ export function Inicio() {
         </ul>
       </section>
 
+      <ConviteLembretes />
       {alertasAbertos && (
         <BottomSheet titulo="Alertas" onFechar={() => setAlertasAbertos(false)}>
           {avisos === 0 && <p className="suave text-sm">Tudo certo: nenhum alerta no momento.</p>}

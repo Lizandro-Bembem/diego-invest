@@ -65,7 +65,7 @@ export function AtivoForm({ ativo, onFechar }: { ativo?: Ativo; onFechar: () => 
           Nome *
           <input className="campo" required maxLength={60} value={nome} onChange={(e) => setNome(e.target.value)} />
         </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grade-campos">
           <label className="rotulo">
             Categoria *
             <select
@@ -94,19 +94,19 @@ export function AtivoForm({ ativo, onFechar }: { ativo?: Ativo; onFechar: () => 
           </label>
           <MoneyInput rotulo="Valor investido (R$) *" required valor={investido} onValor={setInvestido} />
           <MoneyInput rotulo="Valor atual (R$) *" required valor={atual} onValor={setAtual} />
-          <label className="rotulo min-w-0">
+          <label className="rotulo">
             Data da compra *
             <input
               type="date"
-              className="campo min-w-0"
+              className="campo"
               required
               max={dataLimite}
               value={data}
               onChange={(e) => setData(e.target.value)}
             />
           </label>
-          <MoneyInput rotulo="Meta (R$)" valor={metaValor} onValor={setMetaValor} />
-          <label className="rotulo col-span-2">
+          <MoneyInput rotulo="Meta financeira (R$)" valor={metaValor} onValor={setMetaValor} />
+          <label className="rotulo col-span-full">
             Quantidade (opcional, para usar a cotação de mercado)
             <input
               className="campo"

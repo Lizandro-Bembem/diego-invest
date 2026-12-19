@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const DURACAO_MS = 700
+const DURACAO_MS = 450
 
 /** Anima o número do valor anterior até `alvo`. */
 export function useContagem(alvo: number) {

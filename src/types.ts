@@ -39,7 +39,7 @@ export interface MetaAnual {
 export const PERIODICIDADES = ['mensal', 'quinzenal', 'semanal'] as const
 export type Periodicidade = (typeof PERIODICIDADES)[number]
 
-/** Cada item vale da data de início até a véspera do próximo, para um reajuste não mudar o passado. */
+/** Serve para prever pagamentos. Cada item vale da data de início até a véspera do próximo. */
 export interface Salario {
   id: string
   valor: number
@@ -47,6 +47,16 @@ export interface Salario {
   /** Data do primeiro pagamento com este valor. */
   inicio: string
   fim?: string
+}
+
+/** Pagamento de salário que realmente caiu. Só estes contam como receita. */
+export interface Pagamento {
+  id: string
+  valor: number
+  /** Data em que o dinheiro caiu. */
+  data: string
+  /** Data esperada que este pagamento quita; vazio para um pagamento extra. */
+  previsto?: string
 }
 
 export const CATEGORIAS_RECEITA = ['Renda extra', 'Juros', 'Recebimentos', 'Presentes', 'Outras receitas'] as const
@@ -68,7 +78,7 @@ export interface Lancamento {
   fim?: string
 }
 
-export const TEMAS = ['claro', 'escuro', 'sistema'] as const
+export const TEMAS = ['claro', 'escuro'] as const
 export type Tema = (typeof TEMAS)[number]
 
 export const TIPOS_LEMBRETE = ['economia', 'relatorios', 'despesas'] as const
@@ -92,6 +102,8 @@ export interface Lembrete {
 }
 
 export interface Notificacoes {
+  /** Já respondeu ao convite da primeira abertura. */
+  convidado?: boolean
   ativas: boolean
   /** Mostrar também pelo navegador, além do sino do app. */
   navegador: boolean
@@ -103,7 +115,8 @@ export interface Notificacoes {
 export interface Config {
   nomeUsuario: string
   cdiAnual: number
-  ocultarValores: boolean
+  /** Chaves dos valores escondidos, um a um. */
+  ocultos: string[]
   tema: Tema
   /** Imagem quadrada já reduzida, em data URL. */
   foto?: string
@@ -124,8 +137,10 @@ export interface Dados {
   ativos: Ativo[]
   movimentacoes: Movimentacao[]
   salarios: Salario[]
+  pagamentos: Pagamento[]
   lancamentos: Lancamento[]
-  meta: MetaAnual
+  /** Uma por ano; o ano sem meta própria usa o valor da anterior. */
+  metas: MetaAnual[]
   config: Config
   auditoria: RegistroAuditoria[]
 }

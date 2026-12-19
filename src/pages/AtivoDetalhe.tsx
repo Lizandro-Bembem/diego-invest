@@ -1,10 +1,9 @@
 import { Pencil, Trash2 } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AtivoForm } from '../components/AtivoForm'
-import { Dica } from '../components/GraficoBarras'
+import { GraficoLinha } from '../components/GraficoLinha'
 import { BottomSheet, Confirmar } from '../components/BottomSheet'
 import { Cabecalho } from '../components/Cabecalho'
 import { Card } from '../components/Card'
@@ -12,6 +11,7 @@ import { ItemMovimentacao } from '../components/ItemMovimentacao'
 import { AVISO_COTACAO, LinhaCotacao } from '../components/Mercado'
 import { MoneyInput } from '../components/MoneyInput'
 import { MoneyText } from '../components/MoneyText'
+import { Olho } from '../components/Olho'
 import { ProgressBar } from '../components/ProgressBar'
 import { StatusChip } from '../components/StatusChip'
 import { editarAtivo, excluirAtivo, registrarMovimentacao } from '../lib/acoes'
@@ -19,6 +19,8 @@ import * as calc from '../lib/calc'
 import { NOMES_TIPO, formatarData, formatarQuantidade, lerQuantidade, formatarMoeda, formatarPctSinal } from '../lib/format'
 import { simboloDe, useCotacoes } from '../lib/cotacoes'
 import { useDados } from '../lib/store'
+import { useHoje } from '../lib/useHoje'
+import { useOcultos } from '../lib/useOcultos'
 import { TIPOS_MOVIMENTACAO } from '../types'
 import type { Ativo, TipoMovimentacao } from '../types'
 
@@ -41,12 +43,13 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
   const navegar = useNavigate()
   const [aberto, setAberto] = useState<TipoMovimentacao | 'editar' | 'excluir'>()
 
-  const oculto = dados.config.ocultarValores
+  const { oculto } = useOcultos()
+  const chave = `ativo:${ativo.id}`
   const rent = calc.rentabilidade(ativo)
   const status = calc.statusDe(rent)
   const progresso = calc.progressoMetaAtivo(ativo)
   const movs = dados.movimentacoes.filter((m) => m.ativoId === ativo.id).sort((a, b) => b.data.localeCompare(a.data))
-  const evolucao = calc.evolucaoAtivo(ativo, movs, calc.listarMeses(6, new Date()))
+  const evolucao = calc.evolucaoAtivo(ativo, movs, calc.mesesDaCarteira([ativo], useHoje(), 60))
   const fechar = () => setAberto(undefined)
 
   return (
@@ -55,8 +58,9 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
 
       <Card>
         <p className="suave text-sm font-medium">{ativo.ticker ? `${ativo.ticker} · ${ativo.categoria}` : ativo.categoria}</p>
-        <p className="mt-1">
-          <MoneyText valor={ativo.valorAtual} className="text-4xl" />
+        <p className="flex items-center justify-between gap-2">
+          <MoneyText valor={ativo.valorAtual} oculto={oculto(chave)} className="text-4xl" />
+          <Olho className="-mr-2" chave={chave} nome="valor atual" />
         </p>
         <div className="mt-2 mb-4 flex items-center justify-between gap-2">
           <span className="suave text-sm">
@@ -64,7 +68,7 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
           </span>
           <StatusChip status={status} />
         </div>
-        <GraficoArea dados={evolucao} oculto={oculto} />
+        <GraficoLinha titulo="Evolução do ativo" dados={evolucao} altura={190} formatar={(v) => formatarMoeda(v, oculto(chave))} />
       </Card>
 
       <CotacaoDoAtivo ativo={ativo} />
@@ -78,11 +82,14 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
       </div>
 
       <Card>
-        <dl className="space-y-2 text-sm">
-          <Linha nome="Valor investido" valor={formatarMoeda(ativo.valorInvestido, oculto)} />
-          <Linha nome="Rendimento" valor={formatarMoeda(ativo.valorAtual - ativo.valorInvestido, oculto)} />
-          <Linha nome="Data da compra" valor={formatarData(ativo.dataCompra)} />
-          {ativo.metaValor !== undefined && <Linha nome="Meta" valor={formatarMoeda(ativo.metaValor, oculto)} />}
+        <dl className="text-sm">
+          <LinhaValor nome="Valor investido" valor={ativo.valorInvestido} chave={`ativo-investido:${ativo.id}`} />
+          <LinhaValor nome="Rendimento" valor={ativo.valorAtual - ativo.valorInvestido} chave={`ativo-rendimento:${ativo.id}`} />
+          {ativo.metaValor !== undefined && <LinhaValor nome="Meta financeira" valor={ativo.metaValor} chave={`ativo-meta:${ativo.id}`} />}
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <dt className="suave">Data da compra</dt>
+            <dd className="font-semibold">{formatarData(ativo.dataCompra)}</dd>
+          </div>
         </dl>
         {progresso !== undefined && (
           <div className="mt-3">
@@ -98,7 +105,7 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
           {movs.length === 0 && <p className="suave py-3 text-sm">Nenhuma movimentação registrada.</p>}
           <ul className="divide-y divide-sand/40">
             {movs.map((m) => (
-              <ItemMovimentacao key={m.id} mov={m} oculto={oculto} />
+              <ItemMovimentacao key={m.id} mov={m} />
             ))}
           </ul>
         </Card>
@@ -134,7 +141,8 @@ function Detalhe({ ativo }: { ativo: Ativo }) {
 }
 
 function CotacaoDoAtivo({ ativo }: { ativo: Ativo }) {
-  const { dados, atualizar } = useDados()
+  const { atualizar } = useDados()
+  const { oculto } = useOcultos()
   const simbolo = simboloDe(ativo)
   const { estadoDe } = useCotacoes(simbolo ? [simbolo] : [])
   if (!simbolo) return null
@@ -149,7 +157,7 @@ function CotacaoDoAtivo({ ativo }: { ativo: Ativo }) {
       {valor !== undefined && valor !== ativo.valorAtual && (
         <div className="mb-2 space-y-2">
           <p className="text-sm">
-            Pela cotação, sua posição vale <strong className="font-semibold">{formatarMoeda(valor, dados.config.ocultarValores)}</strong>.
+            Pela cotação, sua posição vale <strong className="font-semibold">{formatarMoeda(valor, oculto(`ativo:${ativo.id}`))}</strong>.
           </p>
           <button
             type="button"
@@ -167,48 +175,16 @@ function CotacaoDoAtivo({ ativo }: { ativo: Ativo }) {
   )
 }
 
-function Linha({ nome, valor }: { nome: string; valor: string }) {
+function LinhaValor({ nome, valor, chave }: { nome: string; valor: number; chave: string }) {
+  const { oculto } = useOcultos()
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex min-h-11 items-center justify-between gap-3">
       <dt className="suave">{nome}</dt>
-      <dd className="font-semibold">{valor}</dd>
+      <dd className="flex items-center font-semibold">
+        {formatarMoeda(valor, oculto(chave))}
+        <Olho className="-mr-3" chave={chave} nome={nome.toLowerCase()} />
+      </dd>
     </div>
-  )
-}
-
-function GraficoArea({ dados, oculto }: { dados: { rotulo: string; valor: number }[]; oculto: boolean }) {
-  const id = useId()
-  return (
-    <figure>
-      <figcaption className="sr-only">
-        Evolução do ativo: {dados.map((d) => `${d.rotulo}, ${formatarMoeda(d.valor, oculto)}`).join('; ')}
-      </figcaption>
-      <div aria-hidden>
-        <ResponsiveContainer width="100%" height={180} initialDimension={{ width: 1, height: 180 }}>
-          <AreaChart data={dados} margin={{ top: 8, right: 24, bottom: 0, left: 24 }} accessibilityLayer={false}>
-            <defs>
-              <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="var(--grafico)" stopOpacity={0.5} />
-                <stop offset="1" stopColor="var(--grafico-base)" stopOpacity={0.1} />
-              </linearGradient>
-            </defs>
-            <XAxis dataKey="rotulo" tickLine={false} axisLine={false} tick={{ fill: 'var(--slate)', fontSize: 12 }} />
-            {/* Não parte do zero, para a variação ficar visível. */}
-            <YAxis hide domain={[(min: number) => min * 0.95, 'auto']} />
-            <Tooltip
-              cursor={{ stroke: 'var(--sand)' }}
-              content={({ active, label, payload }) => {
-                const valor: unknown = payload?.[0]?.value
-                return active && typeof valor === 'number' ? (
-                  <Dica titulo={String(label)} texto={formatarMoeda(valor, oculto)} />
-                ) : null
-              }}
-            />
-            <Area type="monotone" dataKey="valor" stroke="var(--grafico)" strokeWidth={2.5} fill={`url(#${id})`} />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-    </figure>
   )
 }
 

@@ -1,53 +1,29 @@
-import { useState } from 'react'
 import { Cabecalho } from '../components/Cabecalho'
 import { Card } from '../components/Card'
 import { TEXTOS_LEMBRETE, reiniciarContagem } from '../lib/lembretes'
 import { formatarMomento } from '../lib/format'
-import { mostrarNotificacao, permissaoNotificacao, suportaNotificacao } from '../lib/notificacao'
+import { permissaoNotificacao, suportaNotificacao } from '../lib/notificacao'
 import { useDados } from '../lib/store'
+import { useLembretes } from '../lib/useLembretes'
 import { FREQUENCIAS, TIPOS_LEMBRETE } from '../types'
-import type { Frequencia, Lembrete, Notificacoes, TipoLembrete } from '../types'
+import type { Frequencia, Lembrete, TipoLembrete } from '../types'
 
-const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const NOMES_FREQUENCIA: Record<Frequencia, string> = { diaria: 'Todo dia', semanal: 'Toda semana', mensal: 'Todo mês' }
 const SEMANA_MS = 7 * 86_400_000
 
 export function Lembretes() {
-  const { dados, atualizar, avisar } = useDados()
-  const n = dados.config.notificacoes
-  const [permissao, setPermissao] = useState(permissaoNotificacao)
+  const n = useDados().dados.config.notificacoes
+  // Todo pedido termina num aviso na tela, que redesenha a página com a permissão nova.
+  const permissao = permissaoNotificacao()
+  const { mudar, ligar, ligarNavegador } = useLembretes()
   const pausado = (n.pausadasAte ?? 0) > new Date().getTime()
-
-  const mudar = (fn: (n: Notificacoes) => Notificacoes, sucesso?: string) =>
-    atualizar((d) => ({ ...d, config: { ...d.config, notificacoes: fn(d.config.notificacoes) } }), sucesso)
 
   const mudarLembrete = (tipo: TipoLembrete, extra: Partial<Lembrete>) =>
     mudar((atual) => ({
       ...atual,
       lembretes: { ...atual.lembretes, [tipo]: reiniciarContagem({ ...atual.lembretes[tipo], ...extra }, new Date()) },
     }))
-
-  function ligar(ativas: boolean) {
-    const agora = new Date()
-    mudar((atual) => {
-      const lembretes = { ...atual.lembretes }
-      for (const t of TIPOS_LEMBRETE) lembretes[t] = { ...reiniciarContagem(lembretes[t], agora), pendente: false }
-      return { ...atual, ativas, pausadasAte: undefined, lembretes }
-    }, ativas ? 'Lembretes ativados.' : 'Lembretes desativados.')
-  }
-
-  async function ligarNavegador(navegador: boolean) {
-    if (navegador && permissao !== 'granted') {
-      const resposta = await Notification.requestPermission()
-      setPermissao(resposta)
-      if (resposta !== 'granted') return avisar('Sem permissão. Os lembretes continuam dentro do app.')
-    }
-    mudar((atual) => ({ ...atual, navegador }))
-    if (navegador && !mostrarNotificacao('Pronto! Os avisos vão aparecer assim.', 'teste')) {
-      mudar((atual) => ({ ...atual, navegador: false }))
-      avisar('Este navegador não mostra avisos. Os lembretes continuam dentro do app.')
-    }
-  }
 
   return (
     <div className="space-y-4">
@@ -133,10 +109,10 @@ function EditarLembrete({ tipo, lembrete: l, onMudar }: { tipo: TipoLembrete; le
       </label>
       <p className="suave text-sm">“{mensagem}”</p>
       {l.ativo && (
-        <div className="grid grid-cols-2 gap-3">
-          <label className="rotulo">
+        <div className="divide-y divide-sand/40">
+          <label className="linha-campo">
             Frequência
-            <select className="campo" value={l.frequencia} onChange={(e) => onMudar({ frequencia: FREQUENCIAS.find((f) => f === e.target.value) })}>
+            <select className="campo-curto" value={l.frequencia} onChange={(e) => onMudar({ frequencia: FREQUENCIAS.find((f) => f === e.target.value) })}>
               {FREQUENCIAS.map((f) => (
                 <option key={f} value={f}>
                   {NOMES_FREQUENCIA[f]}
@@ -144,15 +120,10 @@ function EditarLembrete({ tipo, lembrete: l, onMudar }: { tipo: TipoLembrete; le
               ))}
             </select>
           </label>
-          <label className="rotulo">
-            Horário
-            {/* O campo fica vazio durante a digitação; só grava horário completo. */}
-            <input type="time" className="campo" required value={l.hora} onChange={(e) => e.target.value && onMudar({ hora: e.target.value })} />
-          </label>
           {l.frequencia === 'semanal' && (
-            <label className="rotulo col-span-2">
+            <label className="linha-campo">
               Dia da semana
-              <select className="campo" value={l.diaSemana} onChange={(e) => onMudar({ diaSemana: Number(e.target.value) })}>
+              <select className="campo-curto" value={l.diaSemana} onChange={(e) => onMudar({ diaSemana: Number(e.target.value) })}>
                 {DIAS.map((d, i) => (
                   <option key={d} value={i}>
                     {d}
@@ -162,15 +133,26 @@ function EditarLembrete({ tipo, lembrete: l, onMudar }: { tipo: TipoLembrete; le
             </label>
           )}
           {l.frequencia === 'mensal' && (
-            <label className="rotulo col-span-2">
+            <label className="linha-campo">
               Dia do mês
-              <select className="campo" value={l.diaMes} onChange={(e) => onMudar({ diaMes: Number(e.target.value) })}>
+              <select className="campo-curto" value={l.diaMes} onChange={(e) => onMudar({ diaMes: Number(e.target.value) })}>
                 {Array.from({ length: 28 }, (_, i) => (
                   <option key={i + 1}>{i + 1}</option>
                 ))}
               </select>
             </label>
           )}
+          <label className="linha-campo">
+            Horário
+            {/* O campo fica vazio durante a digitação; só grava horário completo. */}
+            <input
+              type="time"
+              className="campo-curto"
+              required
+              value={l.hora}
+              onChange={(e) => e.target.value && onMudar({ hora: e.target.value })}
+            />
+          </label>
         </div>
       )}
     </Card>

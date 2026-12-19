@@ -1,13 +1,13 @@
 import { CATEGORIAS, FREQUENCIAS, PERIODICIDADES, TEMAS, TIPOS_LEMBRETE, TIPOS_MOVIMENTACAO } from '../types'
 import type {
-  Ativo, Config, Dados, Lancamento, Lembrete, MetaAnual, Movimentacao, Notificacoes, RegistroAuditoria, Salario,
+  Ativo, Config, Dados, Lancamento, Lembrete, MetaAnual, Movimentacao, Notificacoes, Pagamento, RegistroAuditoria, Salario,
 } from '../types'
 import { criarVazio } from './seed'
 
 const CHAVE = 'diego-invest'
 const APP = 'diego-invest'
-/** Versão 1: só investimentos, sem envelope. Versão 2: finanças, perfil, lembretes e auditoria. */
-const VERSAO = 2
+/** Versão 1: só investimentos, sem envelope. Versão 2: finanças, perfil, lembretes e auditoria. Versão 3: pagamentos de salário e metas por ano. */
+const VERSAO = 3
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const ehTexto = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
@@ -58,6 +58,9 @@ const ehSalario = (v: unknown): v is Salario =>
   ehData(v.inicio) &&
   opcional(v.fim, ehData)
 
+const ehPagamento = (v: unknown): v is Pagamento =>
+  ehObjeto(v) && ehTexto(v.id) && positivo(v.valor) && ehData(v.data) && opcional(v.previsto, ehData)
+
 const ehLancamento = (v: unknown): v is Lancamento =>
   ehObjeto(v) &&
   ehTexto(v.id) &&
@@ -103,6 +106,7 @@ const ehNotificacoes = (v: unknown): v is Notificacoes => {
     typeof v.ativas === 'boolean' &&
     typeof v.navegador === 'boolean' &&
     opcional(v.pausadasAte, ehNumero) &&
+    opcional(v.convidado, (c) => typeof c === 'boolean') &&
     TIPOS_LEMBRETE.every((t) => ehLembrete(lembretes[t]))
   )
 }
@@ -117,7 +121,8 @@ const ehConfig = (v: unknown): v is Config =>
   ehNumero(v.cdiAnual) &&
   v.cdiAnual >= 0 &&
   v.cdiAnual <= 100 &&
-  typeof v.ocultarValores === 'boolean' &&
+  Array.isArray(v.ocultos) &&
+  v.ocultos.every(ehString) &&
   umDe(TEMAS, v.tema) &&
   opcional(v.foto, ehFoto) &&
   ehNotificacoes(v.notificacoes)
@@ -131,18 +136,43 @@ function ehDados(v: unknown): v is Dados {
   return (
     movs.every((m) => ids.has(m.ativoId)) &&
     listaDe(v.salarios, ehSalario) &&
+    listaDe(v.pagamentos, ehPagamento) &&
     listaDe(v.lancamentos, ehLancamento) &&
     listaDe(v.auditoria, ehRegistro) &&
-    ehMeta(v.meta) &&
+    Array.isArray(v.metas) &&
+    v.metas.every(ehMeta) &&
     ehConfig(v.config)
   )
 }
 
-/** Completa dados da versão 1 com os campos novos; o resto passa intacto para a validação. */
+const temaDoSistema = () => (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro')
+
+/** Quem escondia tudo continua com tudo escondido, agora valor a valor. */
+const ocultosDeAntes = (v: Record<string, unknown>) => [
+  'patrimonio', 'investido', 'rendimento', 'rendimento-mensal', 'saldo', 'receitas', 'despesas', 'salario', 'meta',
+  ...(Array.isArray(v.ativos) ? v.ativos : []).flatMap((a: unknown) =>
+    ehObjeto(a) ? ['', '-investido', '-rendimento', '-meta'].map((parte) => `ativo${parte}:${String(a.id)}`) : [],
+  ),
+]
+
+/** Completa dados de versões antigas com os campos novos; o resto passa intacto para a validação. */
 function migrar(v: unknown): unknown {
   if (!ehObjeto(v) || !ehObjeto(v.config)) return v
-  const { salarios, lancamentos, auditoria, config } = criarVazio()
-  return { salarios, lancamentos, auditoria, ...v, config: { ...config, ...v.config } }
+  const { salarios, pagamentos, lancamentos, auditoria, config } = criarVazio()
+  const { meta, ...resto } = v
+  const { ocultarValores, ...preferencias } = v.config
+  const novo = { ...config, ...preferencias }
+  return {
+    salarios, pagamentos, lancamentos, auditoria,
+    // Uma meta inválida segue como está, para a validação recusar.
+    metas: ehMeta(meta) ? (meta.valorAlvo > 0 ? [meta] : []) : meta,
+    ...resto,
+    config: {
+      ...novo,
+      ...(ocultarValores === true && !('ocultos' in preferencias) && { ocultos: ocultosDeAntes(v) }),
+      ...(preferencias.tema === 'sistema' && { tema: temaDoSistema() }),
+    },
+  }
 }
 
 /** Exemplos que as primeiras versões criavam: nome, valor investido e valor atual. */
@@ -175,7 +205,7 @@ function semExemplos(d: Dados): Dados {
     ativos: d.ativos.filter((a) => !remover.has(a.id)),
     movimentacoes: d.movimentacoes.filter((m) => !remover.has(m.ativoId)),
     // A meta também era de exemplo, a menos que tenha sido alterada.
-    meta: d.meta.valorAlvo === META_EXEMPLO ? { ...d.meta, valorAlvo: 0 } : d.meta,
+    metas: d.metas.filter((m) => m.valorAlvo !== META_EXEMPLO),
   }
 }
 

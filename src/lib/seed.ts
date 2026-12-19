@@ -10,18 +10,19 @@ function configPadrao(): Config {
     despesas: lembrete({ diaSemana: 5 }),
   }
   return {
-    nomeUsuario: '', cdiAnual: 11, ocultarValores: false, tema: 'claro',
+    nomeUsuario: '', cdiAnual: 11, ocultos: [], tema: 'claro',
     notificacoes: { ativas: false, navegador: false, lembretes },
   }
 }
 
-/** App sem nenhum registro. A meta zero significa "ainda não definida". */
-export const criarVazio = (hoje = new Date()): Dados => ({
+/** App sem nenhum registro. */
+export const criarVazio = (): Dados => ({
   ativos: [],
   movimentacoes: [],
   salarios: [],
+  pagamentos: [],
   lancamentos: [],
-  meta: { valorAlvo: 0, ano: hoje.getFullYear() },
+  metas: [],
   config: configPadrao(),
   auditoria: [],
 })

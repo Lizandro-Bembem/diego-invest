@@ -8,6 +8,7 @@ import { BottomSheet } from '../components/BottomSheet'
 import { Cabecalho } from '../components/Cabecalho'
 import { Card } from '../components/Card'
 import { ItemMovimentacao } from '../components/ItemMovimentacao'
+import { Olho } from '../components/Olho'
 import { MoneyInput } from '../components/MoneyInput'
 import { PctText } from '../components/MoneyText'
 import { Relatorios } from '../components/Relatorios'
@@ -16,6 +17,8 @@ import { salvarMeta } from '../lib/acoes'
 import * as calc from '../lib/calc'
 import { NOMES_TIPO, formatarDecimal, formatarMes, formatarMoeda, formatarPct, formatarPctSinal } from '../lib/format'
 import { useDados } from '../lib/store'
+import { useHoje } from '../lib/useHoje'
+import { useOcultos } from '../lib/useOcultos'
 import { TIPOS_MOVIMENTACAO } from '../types'
 import type { Categoria, Movimentacao, TipoMovimentacao } from '../types'
 
@@ -57,25 +60,30 @@ export function Desempenho() {
 const rolarAte = (id: string) => document.getElementById(id)?.scrollIntoView()
 
 function Rentabilidade() {
-  const { ativos, movimentacoes, meta, config } = useDados().dados
+  const { ativos, movimentacoes, metas, config } = useDados().dados
+  const { oculto } = useOcultos()
   const [editandoMeta, setEditandoMeta] = useState(false)
   const [visao, setVisao] = useState<'previsto' | 'real'>('real')
 
-  const hoje = new Date()
-  const oculto = config.ocultarValores
+  const hoje = useHoje()
+  const ano = hoje.getFullYear()
+  const meta = calc.metaDoAno(metas, ano)
   const meses = calc.listarMeses(6, hoje)
+  const mesesReais = calc.mesesDaCarteira(ativos, hoje, 12)
+  const primeiroAno = Math.min(ano, ...metas.map((m) => m.ano))
+  const anosAnteriores = Array.from({ length: ano - primeiroAno }, (_, i) => calc.metaDoAno(metas, ano - 1 - i))
   const patrimonio = calc.patrimonioTotal(ativos)
   const progresso = calc.progressoMetaAnual(patrimonio, meta)
   const cdi = calc.compararCdi(ativos, movimentacoes, meses, config.cdiAnual, hoje)
   const fatias = calc.distribuicao(ativos)
 
-  const pctMensal = calc.rentabilidadeMensal(ativos, movimentacoes, meses)
+  const pctMensal = calc.rentabilidadeMensal(ativos, movimentacoes, mesesReais)
   const barras =
     visao === 'real'
-      ? calc.evolucaoMensal(movimentacoes, meses).map((m, i) => ({ rotulo: m.rotulo, valor: pctMensal[i], reais: m.rendimento }))
+      ? calc.evolucaoMensal(movimentacoes, mesesReais).map((m, i) => ({ rotulo: m.rotulo, nome: m.nome, valor: pctMensal[i], reais: m.rendimento }))
       : calc
-          .projetarCdi(patrimonio, config.cdiAnual, calc.listarMeses(6, hoje, 6))
-          .map((m) => ({ rotulo: m.rotulo, valor: m.pct, reais: m.valor }))
+          .projetarCdi(patrimonio, config.cdiAnual, calc.listarMeses(12, hoje, 12))
+          .map((m) => ({ rotulo: m.rotulo, nome: m.nome, valor: m.pct, reais: m.valor }))
 
   return (
     <>
@@ -111,16 +119,19 @@ function Rentabilidade() {
         </div>
         <GraficoBarras
           titulo="Progresso da meta por mês"
-          dados={calc.evolucaoPatrimonio(ativos, movimentacoes, meses).map((m) => ({
+          dados={calc.evolucaoPatrimonio(ativos, movimentacoes, calc.listarMeses(hoje.getMonth() + 1, hoje)).map((m) => ({
             rotulo: m.rotulo,
+            nome: m.nome,
             valor: calc.progressoMetaAnual(m.valor, meta),
           }))}
           altura={150}
           descrever={(b) => `${formatarPct(b.valor)} da meta`}
         />
-        <p className="suave mt-2 text-xs">
-          {formatarMoeda(patrimonio, oculto)} de {formatarMoeda(meta.valorAlvo, oculto)}
-        </p>
+        <div className="suave mt-1 flex flex-wrap items-center text-xs">
+          {formatarMoeda(patrimonio, oculto('patrimonio'))}
+          <Olho chave="patrimonio" nome="patrimônio" /> de {formatarMoeda(meta.valorAlvo, oculto('meta'))}
+          <Olho chave="meta" nome="meta anual" />
+        </div>
           </>
         ) : (
           <div className="mt-3">
@@ -129,6 +140,25 @@ function Rentabilidade() {
               Definir meta
             </button>
           </div>
+        )}
+        {anosAnteriores.length > 0 && (
+          <details className="mt-2 border-t border-sand/40">
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gold-texto">Anos anteriores</summary>
+            <ul className="text-sm">
+              {anosAnteriores.map((m) => {
+                const [dezembro] = calc.evolucaoPatrimonio(ativos, movimentacoes, calc.listarMeses(1, new Date(m.ano, 11, 1)))
+                return (
+                  <li key={m.ano} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+                    <span className="flex items-center">
+                      <strong className="mr-2 font-semibold">{m.ano}</strong> {formatarMoeda(m.valorAlvo, oculto(`meta:${m.ano}`))}
+                      <Olho chave={`meta:${m.ano}`} nome={`meta de ${m.ano}`} />
+                    </span>
+                    <span className="suave">{formatarPct(calc.progressoMetaAnual(dezembro.valor, m))} atingida</span>
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
         )}
       </Card>
 
@@ -154,15 +184,20 @@ function Rentabilidade() {
         </div>
         <GraficoBarras
           key={visao}
+          inicial={visao === 'real' ? undefined : 0}
           titulo={visao === 'real' ? 'Rentabilidade por mês' : 'Rentabilidade prevista por mês'}
           dados={barras}
           altura={190}
           formatarEixo={formatarPct}
-          descrever={(b) => `${formatarMoeda(b.reais, oculto)} ${visao === 'real' ? 'rendidos' : 'previstos'} neste mês`}
+          descrever={(b) => `${formatarPctSinal(b.valor)} · ${formatarMoeda(b.reais, oculto('rendimento-mensal'))}`}
         />
+        <div className="suave flex items-center justify-between text-xs">
+          Valores em reais deste gráfico
+          <Olho className="-mr-2" chave="rendimento-mensal" nome="rendimento mensal" />
+        </div>
         {visao === 'previsto' && (
           <p className="suave mt-2 text-xs">
-            Próximos 6 meses, supondo que a carteira renda o CDI de {formatarDecimal(config.cdiAnual)}% ao ano.
+            Próximos 12 meses, supondo que a carteira renda o CDI de {formatarDecimal(config.cdiAnual)}% ao ano.
           </p>
         )}
       </Card>
@@ -172,7 +207,7 @@ function Rentabilidade() {
         {fatias.length === 0 ? (
           <p className="suave mt-2 text-sm">Cadastre ativos para ver a distribuição.</p>
         ) : (
-          <div className="mt-3 flex items-center gap-4">
+          <div className="mt-3 flex flex-wrap items-center gap-4">
             <div aria-hidden className="w-36 shrink-0">
               <ResponsiveContainer width="100%" height={144} initialDimension={{ width: 144, height: 144 }}>
                 <PieChart accessibilityLayer={false}>
@@ -190,7 +225,7 @@ function Rentabilidade() {
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <ul className="min-w-0 flex-1 space-y-2 text-sm">
+            <ul className="min-w-32 flex-1 space-y-2 text-sm">
               {fatias.map((f) => (
                 <li key={f.categoria}>
                   <div className="flex items-center gap-2">
@@ -198,7 +233,10 @@ function Rentabilidade() {
                     <span className="flex-1">{f.categoria}</span>
                     <strong className="font-semibold">{formatarPct(f.pct)}</strong>
                   </div>
-                  <p className="suave pl-5 text-xs">{formatarMoeda(f.valor, oculto)}</p>
+                  <p className="suave flex items-center pl-5 text-xs">
+                    {formatarMoeda(f.valor, oculto(`distribuicao:${f.categoria}`))}
+                    <Olho className="-my-2" chave={`distribuicao:${f.categoria}`} nome={`total em ${f.categoria}`} />
+                  </p>
                 </li>
               ))}
             </ul>
@@ -213,8 +251,8 @@ function Rentabilidade() {
 
 function MetaForm({ onFechar }: { onFechar: () => void }) {
   const { dados, atualizar } = useDados()
-  const ano = new Date().getFullYear()
-  const [valor, setValor] = useState<number | null>(dados.meta.valorAlvo || null)
+  const ano = useHoje().getFullYear()
+  const [valor, setValor] = useState<number | null>(calc.metaDoAno(dados.metas, ano).valorAlvo || null)
   const [erro, setErro] = useState('')
 
   function enviar(e: FormEvent) {
@@ -242,7 +280,7 @@ function MetaForm({ onFechar }: { onFechar: () => void }) {
 }
 
 function Historico() {
-  const { ativos, movimentacoes, config } = useDados().dados
+  const { ativos, movimentacoes } = useDados().dados
   const [tipo, setTipo] = useState<TipoMovimentacao>()
 
   const nomes = new Map(ativos.map((a) => [a.id, a.nome]))
@@ -276,7 +314,7 @@ function Historico() {
           <Card className="py-2">
             <ul className="divide-y divide-sand/40">
               {movs.map((m) => (
-                <ItemMovimentacao key={m.id} mov={m} oculto={config.ocultarValores} nomeAtivo={nomes.get(m.ativoId)} />
+                <ItemMovimentacao key={m.id} mov={m} nomeAtivo={nomes.get(m.ativoId)} />
               ))}
             </ul>
           </Card>

@@ -1,26 +1,36 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bar, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { isoLocal } from '../lib/calc'
 import { montarRelatorio } from '../lib/financas'
 import type { Resumo, porCategoria } from '../lib/financas'
 import { formatarCompacto, formatarData, formatarMoeda, formatarPct, formatarPctSinal } from '../lib/format'
 import { useDados } from '../lib/store'
+import { useHoje } from '../lib/useHoje'
+import { useOcultos } from '../lib/useOcultos'
 import { Card } from './Card'
+import { Explorador } from './Explorador'
+import { Olho } from './Olho'
 import { ResumoFluxo } from './ResumoFluxo'
 import { SeletorPeriodo } from './SeletorPeriodo'
 import type { Selecao } from './SeletorPeriodo'
 
 export function Relatorios() {
   const { dados } = useDados()
-  const oculto = dados.config.ocultarValores
-  const hoje = isoLocal(new Date())
+  const hoje = isoLocal(useHoje())
   const [selecao, setSelecao] = useState<Selecao>({ tipo: 'mes', ref: hoje })
   const r = montarRelatorio(dados, selecao.tipo, selecao.ref, hoje)
+  const aConfirmar = r.previstas.filter((o) => o.data <= hoje).length
 
   return (
     <>
       <SeletorPeriodo selecao={selecao} hoje={hoje} onMudar={setSelecao} />
+      {aConfirmar > 0 && (
+        <Link to="/financas" className="block rounded-2xl bg-sand/30 px-4 py-3 text-sm">
+          Salários a confirmar neste período: {aConfirmar}. Eles só entram nos totais depois de registrados.{' '}
+          <strong className="font-semibold text-gold-texto">Registrar</strong>
+        </Link>
+      )}
       {r.ocorrencias.length === 0 ? (
         <Card className="py-8 text-center">
           <h2 className="font-semibold">Sem movimentações neste período</h2>
@@ -36,13 +46,13 @@ export function Relatorios() {
           <Card>
             <ResumoFluxo resumo={r.resumo} />
           </Card>
-          <Comparacao atual={r.resumo} anterior={r.resumoAnterior} trecho={r.emAndamento} datas={r.comparado} oculto={oculto} />
+          <Comparacao atual={r.resumo} anterior={r.resumoAnterior} trecho={r.emAndamento} datas={r.comparado} />
           <Card>
             <h2 className="mb-3 font-semibold">Evolução no período</h2>
-            <GraficoFluxo key={`${selecao.tipo}${selecao.ref}`} dados={r.evolucao} oculto={oculto} />
+            <GraficoFluxo key={`${selecao.tipo}${selecao.ref}`} dados={r.evolucao} />
           </Card>
-          <Categorias titulo="Maiores despesas" itens={r.despesasPorCategoria} cor="var(--despesa)" oculto={oculto} />
-          <Categorias titulo="Maiores receitas" itens={r.receitasPorCategoria} cor="var(--receita)" oculto={oculto} />
+          <Categorias titulo="Maiores despesas" itens={r.despesasPorCategoria} cor="var(--despesa)" />
+          <Categorias titulo="Maiores receitas" itens={r.receitasPorCategoria} cor="var(--receita)" />
         </>
       )}
     </>
@@ -54,10 +64,10 @@ interface PropsComparacao {
   anterior?: Resumo
   trecho: boolean
   datas: { inicio: string; fim: string }
-  oculto: boolean
 }
 
-function Comparacao({ atual, anterior, trecho, datas, oculto }: PropsComparacao) {
+function Comparacao({ atual, anterior, trecho, datas }: PropsComparacao) {
+  const { oculto } = useOcultos()
   const linhas = [
     ['Entrou', 'receitas'],
     ['Gasto', 'despesas'],
@@ -81,12 +91,12 @@ function Comparacao({ atual, anterior, trecho, datas, oculto }: PropsComparacao)
                 <dt className="suave">{nome}</dt>
                 <dd className="text-right">
                   <strong className="font-semibold">
-                    {!oculto && diferenca > 0 && '+'}
-                    {formatarMoeda(diferenca, oculto)}
+                    {!oculto(campo) && diferenca > 0 && '+'}
+                    {formatarMoeda(diferenca, oculto(campo))}
                   </strong>
                   {/* Percentual sobre base zero ou negativa não tem leitura útil. */}
-                  {anterior[campo] > 0 && <span className="suave"> ({formatarPctSinal(diferenca / anterior[campo])})</span>}
-                  <span className="suave block text-xs">antes: {formatarMoeda(anterior[campo], oculto)}</span>
+                  {!oculto(campo) && anterior[campo] > 0 && <span className="suave"> ({formatarPctSinal(diferenca / anterior[campo])})</span>}
+                  <span className="suave block text-xs">antes: {formatarMoeda(anterior[campo], oculto(campo))}</span>
                 </dd>
               </div>
             )
@@ -97,9 +107,20 @@ function Comparacao({ atual, anterior, trecho, datas, oculto }: PropsComparacao)
   )
 }
 
-function GraficoFluxo({ dados, oculto }: { dados: (Resumo & { rotulo: string; futuro: boolean })[]; oculto: boolean }) {
+const EIXO_Y = 46
+const EIXO_X = 30
+
+function GraficoFluxo({ dados }: { dados: (Resumo & { rotulo: string; futuro: boolean })[] }) {
   const id = useId()
-  const valor = (v: number) => formatarMoeda(v, oculto)
+  const { oculto } = useOcultos()
+  // Com qualquer um dos três escondido, a escala não pode entregar o valor.
+  const semEscala = oculto('receitas') || oculto('despesas') || oculto('saldo')
+  const valor = (d: Resumo, campo: keyof Resumo) => formatarMoeda(d[campo], oculto(campo))
+  const texto = (i: number) => {
+    const d = dados[i]
+    if (d.futuro) return `${d.rotulo}, ainda não chegou`
+    return `${d.rotulo}: entrou ${valor(d, 'receitas')}, gasto ${valor(d, 'despesas')}, saldo ${valor(d, 'saldo')}`
+  }
   const eixo = { tickLine: false, axisLine: false, tick: { fill: 'var(--slate)', fontSize: 11 } }
   return (
     <figure>
@@ -115,39 +136,47 @@ function GraficoFluxo({ dados, oculto }: { dados: (Resumo & { rotulo: string; fu
           <span aria-hidden className="h-0.5 w-4 bg-ink" /> = Saldo (linha)
         </li>
       </ul>
-      <div aria-hidden>
-        <ResponsiveContainer width="100%" height={210} initialDimension={{ width: 1, height: 210 }}>
-          <ComposedChart data={dados} margin={{ top: 6, right: 4, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%" accessibilityLayer={false}>
+      <Explorador
+        titulo="Entradas, gastos e saldo"
+        total={dados.length}
+        inicial={dados.findLastIndex((d) => !d.futuro)}
+        altura={210}
+        esquerda={EIXO_Y}
+        direita={4}
+        rodape={EIXO_X}
+        texto={texto}
+        leitura={(i) => (
+          <div className="mb-2 min-h-14 text-xs">
+            <strong className="block text-sm font-semibold first-letter:uppercase">{dados[i].rotulo}</strong>
+            {dados[i].futuro ? (
+              <span className="suave">Ainda não chegou.</span>
+            ) : (
+              <span className="flex flex-wrap gap-x-3 font-semibold tabular-nums">
+                <span className="text-up-texto">+ {valor(dados[i], 'receitas')}</span>
+                <span className="text-down-texto">− {valor(dados[i], 'despesas')}</span>
+                <span>= {valor(dados[i], 'saldo')}</span>
+              </span>
+            )}
+          </div>
+        )}
+      >
+        {(largura) => (
+          <ComposedChart width={largura} height={210} data={dados} margin={{ top: 6, right: 4, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%" accessibilityLayer={false}>
             <defs>
               <pattern id={id} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <rect width="5" height="5" fill="var(--despesa)" fillOpacity="0.35" />
                 <rect width="2.5" height="5" fill="var(--despesa)" />
               </pattern>
             </defs>
-            <XAxis dataKey="rotulo" interval={0} {...eixo} />
-            <YAxis width={oculto ? 1 : 46} tick={oculto ? false : eixo.tick} tickLine={false} axisLine={false} tickCount={5} tickFormatter={formatarCompacto} />
+            <XAxis dataKey="rotulo" height={EIXO_X} interval={0} {...eixo} />
+            <YAxis width={EIXO_Y} tick={semEscala ? false : eixo.tick} tickLine={false} axisLine={false} tickCount={5} tickFormatter={formatarCompacto} />
             <ReferenceLine y={0} stroke="var(--sand)" />
-            <Tooltip
-              cursor={{ fill: 'var(--sand)', fillOpacity: 0.25 }}
-              wrapperStyle={{ zIndex: 10 }}
-              content={({ active, label }) => {
-                const b = dados.find((d) => d.rotulo === label)
-                return active && b && !b.futuro ? (
-                  <div className="rounded-2xl bg-ink px-3 py-2 text-xs whitespace-nowrap text-cream">
-                    <span className="block opacity-80">{b.rotulo}</span>
-                    <span className="block">+ Entrou {valor(b.receitas)}</span>
-                    <span className="block">− Gasto {valor(b.despesas)}</span>
-                    <strong className="block font-semibold">= Saldo {valor(b.saldo)}</strong>
-                  </div>
-                ) : null
-              }}
-            />
-            <Bar dataKey="receitas" fill="var(--receita)" radius={[5, 5, 0, 0]} maxBarSize={22} />
-            <Bar dataKey="despesas" fill={`url(#${id})`} stroke="var(--despesa)" radius={[5, 5, 0, 0]} maxBarSize={22} />
-            <Line dataKey={(d: { futuro: boolean; saldo: number }) => (d.futuro ? null : d.saldo)} type="linear" stroke="var(--ink)" strokeWidth={2} dot={{ r: 3, fill: 'var(--card)' }} />
+            <Bar isAnimationActive={false} dataKey="receitas" fill="var(--receita)" radius={[5, 5, 0, 0]} maxBarSize={22} />
+            <Bar isAnimationActive={false} dataKey="despesas" fill={`url(#${id})`} stroke="var(--despesa)" radius={[5, 5, 0, 0]} maxBarSize={22} />
+            <Line isAnimationActive={false} dataKey={(d: { futuro: boolean; saldo: number }) => (d.futuro ? null : d.saldo)} type="linear" stroke="var(--ink)" strokeWidth={2} dot={{ r: 3, fill: 'var(--card)' }} />
           </ComposedChart>
-        </ResponsiveContainer>
-      </div>
+        )}
+      </Explorador>
       <figcaption className="sr-only">Gráfico de entradas, gastos e saldo. Os valores estão na tabela a seguir.</figcaption>
       <details className="mt-2">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gold-texto">Ver valores em tabela</summary>
@@ -175,9 +204,9 @@ function GraficoFluxo({ dados, oculto }: { dados: (Resumo & { rotulo: string; fu
                 <th scope="row" className="py-2 text-left font-medium">
                   {d.rotulo}
                 </th>
-                <td>{d.futuro ? '—' : valor(d.receitas)}</td>
-                <td>{d.futuro ? '—' : valor(d.despesas)}</td>
-                <td>{d.futuro ? '—' : valor(d.saldo)}</td>
+                <td>{d.futuro ? '—' : valor(d, 'receitas')}</td>
+                <td>{d.futuro ? '—' : valor(d, 'despesas')}</td>
+                <td>{d.futuro ? '—' : valor(d, 'saldo')}</td>
               </tr>
             ))}
           </tbody>
@@ -191,10 +220,10 @@ interface PropsCategorias {
   titulo: string
   itens: ReturnType<typeof porCategoria>
   cor: string
-  oculto: boolean
 }
 
-function Categorias({ titulo, itens, cor, oculto }: PropsCategorias) {
+function Categorias({ titulo, itens, cor }: PropsCategorias) {
+  const { oculto } = useOcultos()
   return (
     <Card>
       <h2 className="mb-3 font-semibold">{titulo}</h2>
@@ -202,13 +231,15 @@ function Categorias({ titulo, itens, cor, oculto }: PropsCategorias) {
       <ul className="space-y-3">
         {itens.slice(0, 5).map((c) => (
           <li key={c.categoria} className="text-sm">
-            <div className="flex justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <span>{c.categoria}</span>
-              <span className="text-right whitespace-nowrap">
-                <strong className="font-semibold">{formatarMoeda(c.valor, oculto)}</strong> <span className="suave">{formatarPct(c.pct)}</span>
+              <span className="flex items-center gap-1 whitespace-nowrap">
+                <strong className="font-semibold">{formatarMoeda(c.valor, oculto(`categoria:${c.categoria}`))}</strong>
+                <span className="suave">{formatarPct(c.pct)}</span>
+                <Olho className="-my-1 -mr-3" chave={`categoria:${c.categoria}`} nome={`total de ${c.categoria}`} />
               </span>
             </div>
-            <div aria-hidden className="mt-1.5 h-2 rounded-full bg-sand/30">
+            <div aria-hidden className="h-2 rounded-full bg-sand/30">
               <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${c.pct * 100}%`, background: cor }} />
             </div>
           </li>

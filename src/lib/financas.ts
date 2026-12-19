@@ -48,18 +48,38 @@ export interface Ocorrencia {
   recorrente: boolean
 }
 
-/** Tudo que entra e sai em [de, ate], inclusive repetições. Aportes e resgates não contam: só trocam o dinheiro de lugar. */
-export function ocorrencias(d: Pick<Dados, 'salarios' | 'lancamentos'>, de: string, ate: string): Ocorrencia[] {
-  const lista: Ocorrencia[] = []
+type DadosSalario = Pick<Dados, 'salarios' | 'pagamentos'>
+
+/** Pagamentos de salário esperados em [de, ate] e ainda não registrados. São só previsão: a data real varia. */
+export function salariosEsperados(d: DadosSalario, de: string, ate: string): Ocorrencia[] {
   const salarios = [...d.salarios].sort((a, b) => a.inicio.localeCompare(b.inicio))
-  salarios.forEach((s, i) => {
+  // Compara pelo ciclo, e não pelo dia, para uma correção no salário não reabrir o que já foi pago.
+  const quitado = (p: Periodicidade, data: string) =>
+    d.pagamentos.some(({ previsto }) => {
+      if (!previsto) return false
+      if (p === 'mensal') return previsto.slice(0, 7) === data.slice(0, 7)
+      return Math.abs(diasEntre(previsto, data)) <= (p === 'semanal' ? 3 : 7)
+    })
+  return salarios.flatMap((s, i) => {
     let limite = ate
     if (s.fim) limite = menor(limite, s.fim)
     if (salarios[i + 1]) limite = menor(limite, somarDias(salarios[i + 1].inicio, -1))
-    for (const data of datasRecorrentes(s.inicio, s.periodicidade, de, limite)) {
-      lista.push({ chave: `${s.id}-${data}`, origem: s.id, tipo: 'receita', valor: s.valor, data, categoria: 'Salário', recorrente: true })
-    }
+    return datasRecorrentes(s.inicio, s.periodicidade, de, limite)
+      .filter((data) => !quitado(s.periodicidade, data))
+      .map((data) => ({ chave: `${s.id}-${data}`, origem: s.id, tipo: 'receita' as const, valor: s.valor, data, categoria: 'Salário', recorrente: true }))
   })
+}
+
+/** Salários cuja data esperada já chegou e que faltam confirmar, do mais antigo ao mais novo. */
+export const salariosPendentes = (d: DadosSalario, hoje: string) => salariosEsperados(d, '0001-01-01', hoje)
+
+type DadosFluxo = DadosSalario & Pick<Dados, 'lancamentos'>
+
+/** Tudo que entrou e saiu em [de, ate]: salários recebidos e lançamentos, inclusive repetições. Aportes e resgates não contam: só trocam o dinheiro de lugar. */
+export function ocorrencias(d: Pick<Dados, 'pagamentos' | 'lancamentos'>, de: string, ate: string): Ocorrencia[] {
+  const lista: Ocorrencia[] = d.pagamentos
+    .filter((p) => p.data >= de && p.data <= ate)
+    .map((p) => ({ chave: p.id, origem: p.id, tipo: 'receita', valor: p.valor, data: p.data, categoria: 'Salário', recorrente: false }))
   for (const { id, tipo, valor, data, categoria, descricao, recorrente, fim } of d.lancamentos) {
     const datas = recorrente
       ? datasRecorrentes(data, 'mensal', de, fim ? menor(ate, fim) : ate)
@@ -136,7 +156,7 @@ export function dividir(tipo: TipoPeriodo, { inicio, fim }: Intervalo): (Interva
   return blocos
 }
 
-export function montarRelatorio(d: Pick<Dados, 'salarios' | 'lancamentos'>, tipo: TipoPeriodo, ref: string, hoje: string) {
+export function montarRelatorio(d: DadosFluxo, tipo: TipoPeriodo, ref: string, hoje: string) {
   const periodo = periodoDe(tipo, ref)
   const ate = menor(periodo.fim, hoje)
   const ocs = ocorrencias(d, periodo.inicio, ate)
@@ -151,8 +171,11 @@ export function montarRelatorio(d: Pick<Dados, 'salarios' | 'lancamentos'>, tipo
     periodo,
     emAndamento,
     ocorrencias: ocs,
-    /** Agendadas para depois de hoje; nunca entram nos totais. */
-    previstas: emAndamento ? ocorrencias(d, somarDias(ate, 1), periodo.fim) : [],
+    /** Agendadas para depois de hoje e salários a confirmar; nunca entram nos totais. */
+    previstas: [
+      ...(emAndamento ? ocorrencias(d, somarDias(ate, 1), periodo.fim) : []),
+      ...salariosEsperados(d, periodo.inicio, periodo.fim),
+    ].sort((a, b) => a.data.localeCompare(b.data)),
     resumo: resumir(ocs),
     comparado,
     resumoAnterior: ocsAnteriores.length > 0 ? resumir(ocsAnteriores) : undefined,

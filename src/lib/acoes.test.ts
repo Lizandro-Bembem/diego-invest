@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import * as acoes from './acoes'
 import { adicionarAtivo, editarAtivo, excluirAtivo, registrarMovimentacao } from './acoes'
 import { valorEm } from './calc'
-import { ocorrencias } from './financas'
+import { ocorrencias, salariosEsperados } from './financas'
 import { criarVazio } from './seed'
 import { gerarBackup, lerBackup } from './storage'
 
@@ -58,12 +58,35 @@ it('auditoria guarda valor anterior e novo, e ignora edição sem mudança', () 
 it('reajuste de salário não altera o passado; correção altera', () => {
   const salario = { valor: 3000, periodicidade: 'mensal', inicio: '2026-01-05' } as const
   const d = acoes.salvarSalario(vazio, salario, 'correcao')
-  const valores = (x: typeof d) => ocorrencias(x, '2026-01-01', '2026-04-30').map((o) => o.valor).reverse()
+  const valores = (x: typeof d) => salariosEsperados(x, '2026-01-01', '2026-04-30').map((o) => o.valor)
   const reajuste = acoes.salvarSalario(d, { ...salario, valor: 3500, inicio: '2026-03-05' }, 'reajuste')
   expect(valores(reajuste)).toEqual([3000, 3000, 3500, 3500])
   expect(valores(acoes.salvarSalario(d, { ...salario, valor: 3500 }, 'correcao'))).toEqual([3500, 3500, 3500, 3500])
   expect(acoes.validarInicioSalario(d, '2026-01-05', 'reajuste')).toContain('05/01/2026')
   expect(acoes.validarInicioSalario(d, '2025-12-01', 'correcao')).toBeUndefined()
+})
+
+it('pagamentos registrados sobrevivem a editar e excluir o salário', () => {
+  const salario = { valor: 3000, periodicidade: 'mensal', inicio: '2026-01-05' } as const
+  let d = acoes.salvarSalario(vazio, salario, 'correcao')
+  d = acoes.salvarPagamento(d, { valor: 2900, data: '2026-01-07', previsto: '2026-01-05' })
+  d = acoes.confirmarPendentes(d, '2026-03-10')
+  const recebidos = [['2026-03-05', 3000], ['2026-02-05', 3000], ['2026-01-07', 2900]]
+  const ver = () => ocorrencias(d, '2026-01-01', '2026-12-31').map((o) => [o.data, o.valor])
+  expect(ver()).toEqual(recebidos)
+  expect(acoes.confirmarPendentes(d, '2026-03-10')).toBe(d)
+  d = acoes.salvarSalario(d, { ...salario, valor: 5000, inicio: '2026-01-10' }, 'correcao')
+  expect(ver()).toEqual(recebidos)
+  d = acoes.excluirSalario(d)
+  expect(ver()).toEqual(recebidos)
+  expect(lerBackup(gerarBackup(d))).toMatchObject({ ok: true, dados: { pagamentos: d.pagamentos } })
+  expect(acoes.excluirPagamento(d, d.pagamentos[0].id).pagamentos).toHaveLength(2)
+})
+
+it('meta nova não altera a de outro ano', () => {
+  const d = acoes.salvarMeta(acoes.salvarMeta(vazio, { valorAlvo: 100, ano: 2026 }), { valorAlvo: 200, ano: 2027 })
+  expect(d.metas).toEqual([{ valorAlvo: 100, ano: 2026 }, { valorAlvo: 200, ano: 2027 }])
+  expect(acoes.salvarMeta(d, { valorAlvo: 300, ano: 2027 }).metas).toContainEqual({ valorAlvo: 100, ano: 2026 })
 })
 
 it('mesclar backup acrescenta sem duplicar nem trocar o que existe', () => {

@@ -6,11 +6,13 @@ import { BottomSheet } from '../components/BottomSheet'
 import { Cabecalho } from '../components/Cabecalho'
 import { Card } from '../components/Card'
 import { CategoriaIcone } from '../components/CategoriaIcone'
+import { Olho } from '../components/Olho'
 import { ProgressBar } from '../components/ProgressBar'
 import { StatusChip } from '../components/StatusChip'
 import * as calc from '../lib/calc'
 import { formatarData, formatarMoeda, formatarPctSinal } from '../lib/format'
 import { useDados } from '../lib/store'
+import { useOcultos } from '../lib/useOcultos'
 import { CATEGORIAS, STATUS } from '../types'
 import type { Categoria, Status } from '../types'
 
@@ -20,7 +22,8 @@ type Ordem = (typeof ORDENS)[number]
 const COR_STATUS: Record<Status, string> = { 'Em alta': 'bg-up', Estável: 'bg-slate', 'Em queda': 'bg-down' }
 
 export function Carteira() {
-  const { ativos, movimentacoes, config } = useDados().dados
+  const { ativos, movimentacoes } = useDados().dados
+  const { oculto } = useOcultos()
   const [categoria, setCategoria] = useState<Categoria>()
   const [status, setStatus] = useState<Status>()
   const [ordem, setOrdem] = useState<Ordem>('Rentabilidade')
@@ -90,7 +93,7 @@ export function Carteira() {
           <label className="suave flex items-center justify-end gap-1 text-sm">
             Ordenar por
             <select
-              className="min-h-11 rounded-full bg-transparent px-2 font-semibold text-ink"
+              className="min-h-11 rounded-full bg-transparent px-2 text-base font-semibold text-ink"
               value={ordem}
               onChange={(e) => setOrdem(ORDENS.find((o) => o === e.target.value) ?? 'Rentabilidade')}
             >
@@ -114,19 +117,26 @@ export function Carteira() {
               return (
                 <li key={a.id} className="relative">
                   <span aria-hidden className={`absolute top-8 -left-6 size-[11px] rounded-full ring-4 ring-cream ${COR_STATUS[s]}`} />
-                  <Link to={`/ativo/${a.id}`} className="block rounded-[28px]">
-                    <Card className="space-y-3 p-4">
+                    <Card className="relative space-y-3 p-4">
                       <div className="flex items-center gap-3">
                         <CategoriaIcone categoria={a.categoria} />
                         <div className="min-w-0 flex-1">
-                          <h2 className="truncate text-sm font-semibold">{a.nome}</h2>
+                          <h2 className="truncate text-sm font-semibold">
+                            {/* O link cobre o cartão inteiro; só o olho fica por cima. */}
+                            <Link to={`/ativo/${a.id}`} className="after:absolute after:inset-0 after:rounded-[28px]">
+                              {a.nome}
+                            </Link>
+                          </h2>
                           <p className="suave truncate text-xs">{a.ticker ? `${a.ticker} · ${a.categoria}` : a.categoria}</p>
                         </div>
                         <StatusChip status={s} />
                       </div>
                       <div className="flex items-end justify-between gap-2">
                         <div>
-                          <p className="text-lg font-bold">{formatarMoeda(a.valorAtual, config.ocultarValores)}</p>
+                          <p className="flex items-center text-lg font-bold">
+                            {formatarMoeda(a.valorAtual, oculto(`ativo:${a.id}`))}
+                            <Olho className="relative z-1 -my-2" chave={`ativo:${a.id}`} nome={`valor de ${a.nome}`} />
+                          </p>
                           <p className="suave text-xs">Última mov. {formatarData(ultima)}</p>
                         </div>
                         <StatusChip status={s} texto={formatarPctSinal(rent)} />
@@ -135,7 +145,6 @@ export function Carteira() {
                         <ProgressBar valor={progresso} emQueda={s === 'Em queda'} rotulo={`Meta de ${a.nome}`} />
                       )}
                     </Card>
-                  </Link>
                 </li>
               )
             })}

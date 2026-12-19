@@ -62,11 +62,11 @@ export function LancamentoForm({ tipo, lancamento, onFechar }: { tipo: TipoLanca
   return (
     <BottomSheet titulo={lancamento ? `Editar ${nome}` : `Nova ${nome}`} onFechar={onFechar}>
       <form noValidate onSubmit={enviar} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grade-campos">
           <MoneyInput rotulo="Valor (R$) *" required autoFocus={!lancamento} valor={valor} onValor={setValor} />
-          <label className="rotulo min-w-0">
+          <label className="rotulo">
             Data *
-            <input type="date" className="campo min-w-0" required value={data} onChange={(e) => setData(e.target.value)} />
+            <input type="date" className="campo" required value={data} onChange={(e) => setData(e.target.value)} />
           </label>
         </div>
         <label className="rotulo">

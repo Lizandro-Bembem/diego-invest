@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Lancamento, Salario } from '../types'
 import { lerBrapi, lerCoinGecko } from './cotacoes'
-import { datasRecorrentes, dividir, montarRelatorio, moverPeriodo, ocorrencias, periodoDe } from './financas'
+import { datasRecorrentes, dividir, montarRelatorio, moverPeriodo, periodoDe, salariosEsperados, salariosPendentes } from './financas'
 import { marcarAvisados, ultimoHorario, verificar } from './lembretes'
 import { criarVazio } from './seed'
 
@@ -27,7 +27,24 @@ describe('recorrência', () => {
   })
   it('respeita término e troca de salário', () => {
     const salarios = [salario(), salario({ id: 't', valor: 2000, inicio: '2026-03-05', fim: '2026-04-10' })]
-    expect(ocorrencias({ salarios, lancamentos: [] }, '2026-01-01', '2026-12-31').map((o) => o.valor)).toEqual([2000, 2000, 1000, 1000])
+    expect(salariosEsperados({ salarios, pagamentos: [] }, '2026-01-01', '2026-12-31').map((o) => o.valor)).toEqual([1000, 1000, 2000, 2000])
+  })
+})
+
+describe('pagamentos de salário', () => {
+  const pago = (data: string, previsto?: string) => ({ id: data, valor: 900, data, previsto })
+  const datas = (s: Salario, pagamentos: ReturnType<typeof pago>[], hoje: string) =>
+    salariosPendentes({ salarios: [s], pagamentos }, hoje).map((o) => o.data)
+  it('vale a data real, mesmo em outro mês, e o previsto deixa de aparecer', () => {
+    const d = { salarios: [salario({ inicio: '2026-01-30' })], pagamentos: [pago('2026-02-03', '2026-01-30')], lancamentos: [] }
+    expect(montarRelatorio(d, 'mes', '2026-01-15', '2026-02-10')).toMatchObject({ resumo: { receitas: 0 }, previstas: [] })
+    expect(montarRelatorio(d, 'mes', '2026-02-10', '2026-02-10')).toMatchObject({ resumo: { receitas: 900 }, previstas: [{ data: '2026-02-28' }] })
+  })
+  it('corrigir o dia do salário não reabre o que já foi pago; extra não quita nada', () => {
+    expect(datas(salario({ inicio: '2026-01-07' }), [pago('2026-01-06', '2026-01-05')], '2026-02-10')).toEqual(['2026-02-07'])
+    expect(datas(salario({ periodicidade: 'semanal' }), [pago('2026-01-13', '2026-01-12')], '2026-01-20')).toEqual(['2026-01-05', '2026-01-19'])
+    expect(datas(salario({ periodicidade: 'quinzenal' }), [pago('2026-01-22', '2026-01-20')], '2026-02-05')).toEqual(['2026-01-05', '2026-02-04'])
+    expect(datas(salario(), [pago('2026-01-06')], '2026-01-10')).toEqual(['2026-01-05'])
   })
 })
 
@@ -52,6 +69,7 @@ describe('períodos', () => {
 describe('relatório', () => {
   const dados = {
     salarios: [salario()],
+    pagamentos: ['2026-04-05', '2026-05-05'].map((data) => ({ id: data, valor: 1000, data, previsto: data })),
     lancamentos: [
       lanc({ valor: 0.1 }),
       lanc({ valor: 0.2 }),
@@ -61,7 +79,7 @@ describe('relatório', () => {
     ],
   }
   it('não conta o que ainda não aconteceu', () => {
-    const antes = montarRelatorio(dados, 'mes', '2026-05-04', '2026-05-04')
+    const antes = montarRelatorio({ ...dados, pagamentos: [] }, 'mes', '2026-05-04', '2026-05-04')
     expect(antes.resumo).toEqual({ receitas: 0, despesas: 0, saldo: 0 })
     expect(antes.previstas.map((o) => o.data)).toContain('2026-05-05')
   })
@@ -78,7 +96,7 @@ describe('relatório', () => {
     }
   })
   it('sem registros anteriores, não há comparação', () => {
-    expect(montarRelatorio({ salarios: [], lancamentos: [] }, 'ano', '2026-05-15', '2026-05-15').resumoAnterior).toBeUndefined()
+    expect(montarRelatorio({ salarios: [], pagamentos: [], lancamentos: [] }, 'ano', '2026-05-15', '2026-05-15').resumoAnterior).toBeUndefined()
   })
 })
 
