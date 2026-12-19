@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+@config '../tailwind.config.ts';
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --ink: #101418;
+    --slate: #2c3e50;
+    --gold: #b08d57;
+    --gold-texto: #866636;
+    --sand: #dcc9a6;
+    --cream: #fbf6ee;
+    --card: #ffffff;
+    --up: #5e8c6a;
+    --up-texto: #3f6b4b;
+    --down-texto: #9a4037;
+    --vidro: rgb(255 255 255 / 0.62);
+    --vidro-borda: rgb(220 201 166 / 0.6);
+    --vidro-brilho: rgb(255 255 255 / 0.9);
+    --grafico: #3f7d58;
+    --grafico-base: #bcd6bf;
+    --grafico-negativo: #b5534a;
+    --receita: #2f7a50;
+    --despesa: #c77f57;
+    --cat-1: #2f6b4a;
+    --cat-2: #b08d57;
+    --cat-3: #3e7c8c;
+    --cat-4: #8db596;
+    --cat-5: #a85a45;
+  }
+  :root[data-tema='escuro'] {
+    color-scheme: dark;
+    --ink: #f3eee4;
+    --slate: #b9c6cf;
+    --gold: #c9a56e;
+    --gold-texto: #ddbb85;
+    --sand: #57503f;
+    --cream: #111816;
+    --card: #1b2422;
+    --up: #7fb08c;
+    --up-texto: #9ccba8;
+    --down-texto: #f0a79d;
+    --vidro: rgb(38 50 47 / 0.62);
+    --vidro-borda: rgb(255 255 255 / 0.12);
+    --vidro-brilho: rgb(255 255 255 / 0.14);
+    --grafico: #6fb187;
+    --grafico-base: #2c4a39;
+    --grafico-negativo: #d9776b;
+    --receita: #4c9a6d;
+    --despesa: #e3a784;
+    --cat-1: #3e8a5e;
+    --cat-2: #d0ae72;
+    --cat-3: #4f93a6;
+    --cat-4: #9fd3ac;
+    --cat-5: #c9735b;
+  }
+  body {
+    transition: background-color 0.3s;
+  }
+  html {
+    @apply scroll-smooth bg-cream font-sans text-ink antialiased;
+  }
+  button,
+  select,
+  a,
+  label {
+    @apply cursor-pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-gold-texto;
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+/* Vidro: fundo translúcido com desfoque e um fio de luz em cima. Só em controles, nunca sob texto corrido. */
+@utility vidro {
+  background-color: var(--vidro);
+  border: 1px solid var(--vidro-borda);
+  box-shadow:
+    inset 0 1px 0 var(--vidro-brilho),
+    0 8px 24px rgb(16 20 24 / 0.08);
+  backdrop-filter: blur(16px) saturate(1.5);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--card);
+    backdrop-filter: none;
+  }
+}
+
+@layer components {
+  .btn-ink {
+    @apply btn bg-ink text-cream;
+  }
+  .btn-claro {
+    @apply btn vidro text-ink;
+    border-color: var(--sand);
+  }
+  .btn-perigo {
+    @apply btn bg-down text-white;
+  }
+  .btn-icone {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full vidro text-slate transition hover:text-ink active:scale-95;
+  }
+  .chip {
+    @apply inline-flex min-h-11 shrink-0 items-center rounded-full vidro px-4 text-sm font-medium whitespace-nowrap text-slate transition hover:text-ink active:scale-95 aria-pressed:bg-ink aria-pressed:text-cream;
+  }
+  .seg {
+    @apply flex rounded-full border border-sand/40 bg-sand/30 p-1 backdrop-blur-md;
+  }
+  .seg > button {
+    @apply min-h-11 flex-1 rounded-full px-3 text-sm font-semibold text-slate transition aria-pressed:bg-ink aria-pressed:text-cream;
+  }
+  .campo {
+    @apply mt-1 block min-h-12 w-full rounded-2xl border border-slate/50 bg-card px-4 text-base font-normal text-ink;
+  }
+  .interruptor {
+    @apply relative h-7 w-12 cursor-pointer appearance-none rounded-full bg-slate/60 transition before:absolute before:top-1 before:left-1 before:size-5 before:rounded-full before:bg-card before:transition checked:bg-ink checked:before:translate-x-5;
+  }
+  .rotulo {
+    @apply block text-sm font-medium text-slate;
+  }
+  .suave {
+    @apply text-slate/75;
+  }
+}
+
+/* Só opacidade na troca de tela: transform deslocaria os elementos fixos da página. */
+.tela {
+  animation: surgir 0.3s ease-out;
+}
+dialog[open],
+.subir {
+  animation: subir 0.25s ease-out;
+}
+/* Um único movimento ao entrar na seção. */
+[aria-current='page'] > .icone-nav {
+  animation: quicar 0.4s ease-out;
+}
+@keyframes quicar {
+  40% {
+    transform: translateY(-4px) scale(1.12);
+  }
+  70% {
+    transform: translateY(1px) scale(0.97);
+  }
+}
+dialog::backdrop {
+  background: rgb(16 20 24 / 0.45);
+}
+@keyframes surgir {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes subir {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
