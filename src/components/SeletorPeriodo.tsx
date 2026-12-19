@@ -2,8 +2,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { moverPeriodo, periodoDe, TIPOS_PERIODO } from '../lib/financas'
 import type { TipoPeriodo } from '../lib/financas'
 import { formatarData } from '../lib/format'
+import { Segmentos } from './Segmentos'
 
 const NOMES: Record<TipoPeriodo, string> = { semana: 'Semana', mes: 'Mês', ano: 'Ano' }
+const PERIODOS = TIPOS_PERIODO.map((id) => ({ id, nome: NOMES[id] }))
 const ARTIGO: Record<TipoPeriodo, [string, string]> = {
   semana: ['Semana anterior', 'Próxima semana'],
   mes: ['Mês anterior', 'Próximo mês'],
@@ -21,13 +23,7 @@ export function SeletorPeriodo({ selecao, hoje, onMudar }: { selecao: Selecao; h
   const mover = (n: number) => onMudar({ tipo, ref: moverPeriodo(tipo, ref, n) })
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Tipo de período" className="seg">
-        {TIPOS_PERIODO.map((t) => (
-          <button key={t} type="button" aria-pressed={tipo === t} onClick={() => onMudar({ tipo: t, ref: hoje })}>
-            {NOMES[t]}
-          </button>
-        ))}
-      </div>
+      <Segmentos rotulo="Tipo de período" opcoes={PERIODOS} valor={tipo} onMudar={(t) => onMudar({ tipo: t, ref: hoje })} />
       <div className="flex items-center justify-between gap-2">
         <button type="button" className="btn-icone" aria-label={ARTIGO[tipo][0]} onClick={() => mover(-1)}>
           <ChevronLeft size={20} aria-hidden />

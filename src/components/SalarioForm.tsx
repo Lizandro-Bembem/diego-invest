@@ -13,6 +13,7 @@ import { BottomSheet, Confirmar } from './BottomSheet'
 import { Erro } from './Erro'
 import { MoneyInput } from './MoneyInput'
 import { PagamentoForm } from './PagamentoForm'
+import { Segmentos } from './Segmentos'
 
 export function SalarioForm({ onFechar }: { onFechar: () => void }) {
   const { dados, atualizar } = useDados()
@@ -66,14 +67,15 @@ export function SalarioForm({ onFechar }: { onFechar: () => void }) {
         {atual && (
           <div>
             <h3 className="mb-3 font-semibold">Dados do salário</h3>
-            <div role="group" aria-label="O que você quer fazer" className="seg">
-              <button type="button" aria-pressed={modo === 'correcao'} onClick={() => mudarModo('correcao')}>
-                Corrigir
-              </button>
-              <button type="button" aria-pressed={modo === 'reajuste'} onClick={() => mudarModo('reajuste')}>
-                Novo valor
-              </button>
-            </div>
+            <Segmentos
+              rotulo="O que você quer fazer"
+              opcoes={[
+                { id: 'correcao', nome: 'Corrigir' },
+                { id: 'reajuste', nome: 'Novo valor' },
+              ]}
+              valor={modo}
+              onMudar={mudarModo}
+            />
             <p className="suave mt-2 text-xs">
               {modo === 'correcao'
                 ? 'Troca as informações do salário atual. Os pagamentos já registrados não mudam.'

@@ -12,6 +12,7 @@ import { Olho } from '../components/Olho'
 import { MoneyInput } from '../components/MoneyInput'
 import { PctText } from '../components/MoneyText'
 import { Relatorios } from '../components/Relatorios'
+import { Segmentos } from '../components/Segmentos'
 import { StatusChip } from '../components/StatusChip'
 import { salvarMeta } from '../lib/acoes'
 import * as calc from '../lib/calc'
@@ -43,13 +44,7 @@ export function Desempenho() {
   return (
     <div className="space-y-4">
       <Cabecalho titulo="Desempenho" />
-      <div role="group" aria-label="Visualização" className="seg">
-        {ABAS.map(({ id, nome }) => (
-          <button key={id} type="button" className="px-1!" aria-pressed={aba === id} onClick={() => setParametros({ aba: id }, { replace: true })}>
-            {nome}
-          </button>
-        ))}
-      </div>
+      <Segmentos rotulo="Visualização" opcoes={ABAS} valor={aba} onMudar={(id) => setParametros({ aba: id }, { replace: true })} />
       {aba === 'rentabilidade' && <Rentabilidade />}
       {aba === 'relatorios' && <Relatorios />}
       {aba === 'historico' && <Historico />}
@@ -174,14 +169,16 @@ function Rentabilidade() {
         <p className="suave mb-4 text-xs">
           Últimos 6 meses: carteira {formatarPctSinal(cdi.carteira)}, CDI {formatarPctSinal(cdi.cdi)}
         </p>
-        <div role="group" aria-label="Dados do gráfico" className="seg mb-4">
-          <button type="button" aria-pressed={visao === 'previsto'} onClick={() => setVisao('previsto')}>
-            Previsto
-          </button>
-          <button type="button" aria-pressed={visao === 'real'} onClick={() => setVisao('real')}>
-            Real
-          </button>
-        </div>
+        <Segmentos
+          className="mb-4"
+          rotulo="Dados do gráfico"
+          opcoes={[
+            { id: 'previsto', nome: 'Previsto' },
+            { id: 'real', nome: 'Real' },
+          ]}
+          valor={visao}
+          onMudar={setVisao}
+        />
         <GraficoBarras
           key={visao}
           inicial={visao === 'real' ? undefined : 0}

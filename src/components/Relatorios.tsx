@@ -11,6 +11,7 @@ import { useOcultos } from '../lib/useOcultos'
 import { Card } from './Card'
 import { Explorador } from './Explorador'
 import { Olho } from './Olho'
+import { RoscaDespesas } from './RoscaDespesas'
 import { ResumoFluxo } from './ResumoFluxo'
 import { SeletorPeriodo } from './SeletorPeriodo'
 import type { Selecao } from './SeletorPeriodo'
@@ -51,7 +52,7 @@ export function Relatorios() {
             <h2 className="mb-3 font-semibold">Evolução no período</h2>
             <GraficoFluxo key={`${selecao.tipo}${selecao.ref}`} dados={r.evolucao} />
           </Card>
-          <Categorias titulo="Maiores despesas" itens={r.despesasPorCategoria} cor="var(--despesa)" />
+          <RoscaDespesas key={`rosca${selecao.tipo}${selecao.ref}`} itens={r.despesasPorCategoria} total={r.resumo.despesas} />
           <Categorias titulo="Maiores receitas" itens={r.receitasPorCategoria} cor="var(--receita)" />
         </>
       )}

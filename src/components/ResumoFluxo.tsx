@@ -21,7 +21,7 @@ export function ResumoFluxo({ resumo }: { resumo: Resumo }) {
           <dt className="flex items-center gap-1 text-xs font-semibold text-up-texto">
             <ArrowDownLeft size={16} aria-hidden /> + Entrou
           </dt>
-          <dd className="flex items-center justify-between text-lg">
+          <dd className="flex flex-wrap items-center justify-between text-lg">
             <MoneyText valor={resumo.receitas} oculto={oculto('receitas')} />
             <Olho className="-mr-3" chave="receitas" nome="total que entrou" />
           </dd>
@@ -30,7 +30,7 @@ export function ResumoFluxo({ resumo }: { resumo: Resumo }) {
           <dt className="flex items-center gap-1 text-xs font-semibold text-down-texto">
             <ArrowUpRight size={16} aria-hidden /> − Gasto
           </dt>
-          <dd className="flex items-center justify-between text-lg">
+          <dd className="flex flex-wrap items-center justify-between text-lg">
             <MoneyText valor={resumo.despesas} oculto={oculto('despesas')} />
             <Olho className="-mr-3" chave="despesas" nome="total gasto" />
           </dd>

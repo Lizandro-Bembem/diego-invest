@@ -13,6 +13,7 @@ import { MoneyInput } from '../components/MoneyInput'
 import { MoneyText } from '../components/MoneyText'
 import { Olho } from '../components/Olho'
 import { ProgressBar } from '../components/ProgressBar'
+import { Segmentos } from '../components/Segmentos'
 import { StatusChip } from '../components/StatusChip'
 import { editarAtivo, excluirAtivo, registrarMovimentacao } from '../lib/acoes'
 import * as calc from '../lib/calc'
@@ -220,14 +221,15 @@ function MovimentacaoForm({ ativo, tipo, onFechar }: { ativo: Ativo; tipo: TipoM
     <BottomSheet titulo={`Registrar ${tipo}`} onFechar={onFechar}>
       <form noValidate onSubmit={enviar} className="space-y-4">
         {tipo === 'rendimento' && (
-          <div role="group" aria-label="Tipo de rendimento" className="seg">
-            <button type="button" aria-pressed={!perda} onClick={() => setPerda(false)}>
-              Ganho
-            </button>
-            <button type="button" aria-pressed={perda} onClick={() => setPerda(true)}>
-              Perda
-            </button>
-          </div>
+          <Segmentos
+            rotulo="Tipo de rendimento"
+            opcoes={[
+              { id: 'ganho', nome: 'Ganho' },
+              { id: 'perda', nome: 'Perda' },
+            ]}
+            valor={perda ? 'perda' : 'ganho'}
+            onMudar={(t) => setPerda(t === 'perda')}
+          />
         )}
         <MoneyInput rotulo="Valor (R$) *" required autoFocus valor={valor} onValor={setValor} />
         {ativo.quantidade !== undefined && tipo !== 'rendimento' && (

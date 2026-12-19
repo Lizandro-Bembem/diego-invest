@@ -10,6 +10,7 @@ import { FotoPerfil } from '../components/FotoPerfil'
 import { Olho } from '../components/Olho'
 import { MoneyInput } from '../components/MoneyInput'
 import { SalarioForm } from '../components/SalarioForm'
+import { Segmentos } from '../components/Segmentos'
 import { salvarMeta } from '../lib/acoes'
 import { metaDoAno } from '../lib/calc'
 import { salarioAtual } from '../lib/financas'
@@ -44,13 +45,12 @@ export function Mais() {
 
       <Card className="space-y-3">
         <h2 className="font-semibold">Aparência</h2>
-        <div role="group" aria-label="Tema" className="seg">
-          {TEMAS.map((t) => (
-            <button key={t} type="button" aria-pressed={config.tema === t} onClick={() => atualizar((d) => ({ ...d, config: { ...d.config, tema: t } }))}>
-              {NOMES_TEMA[t]}
-            </button>
-          ))}
-        </div>
+        <Segmentos
+          rotulo="Tema"
+          opcoes={TEMAS.map((id) => ({ id, nome: NOMES_TEMA[id] }))}
+          valor={config.tema}
+          onMudar={(tema) => atualizar((d) => ({ ...d, config: { ...d.config, tema } }))}
+        />
       </Card>
 
       <Card className="divide-y divide-sand/40 py-2">

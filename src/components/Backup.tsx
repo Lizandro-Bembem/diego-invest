@@ -12,6 +12,7 @@ import type { Dados } from '../types'
 import { BottomSheet } from './BottomSheet'
 import { Card } from './Card'
 import { Erro } from './Erro'
+import { Segmentos } from './Segmentos'
 
 const MAXIMO_BYTES = 10 * 1024 * 1024
 const PALAVRA = 'APAGAR'
@@ -109,14 +110,15 @@ function ConfirmarBackup({ leitura, onFechar }: { leitura: Extract<LeituraBackup
           {salvoEm && `, salvo em ${formatarMomento(salvoEm)}`}. Conteúdo:
         </p>
         <Resumo dados={dados} />
-        <div role="group" aria-label="Como restaurar" className="seg">
-          <button type="button" aria-pressed={modo === 'mesclar'} onClick={() => setModo('mesclar')}>
-            Mesclar
-          </button>
-          <button type="button" aria-pressed={modo === 'substituir'} onClick={() => setModo('substituir')}>
-            Substituir
-          </button>
-        </div>
+        <Segmentos
+          rotulo="Como restaurar"
+          opcoes={[
+            { id: 'mesclar', nome: 'Mesclar' },
+            { id: 'substituir', nome: 'Substituir' },
+          ]}
+          valor={modo}
+          onMudar={setModo}
+        />
         <p className="text-sm">
           {modo === 'mesclar'
             ? 'Acrescenta o que falta. Se algo existir nos dois lugares, vale o que está no app agora, inclusive perfil e preferências.'

@@ -27,6 +27,16 @@
     --cat-3: #3e7c8c;
     --cat-4: #8db596;
     --cat-5: #a85a45;
+    /* Categorias de despesa, na ordem de CATEGORIAS_DESPESA. */
+    --gasto-1: #1f7048;
+    --gasto-2: #b97a1c;
+    --gasto-3: #0b7fa0;
+    --gasto-4: #a8483f;
+    --gasto-5: #7a62a8;
+    --gasto-6: #7f9a35;
+    --gasto-7: #c8608a;
+    --gasto-8: #3f63a8;
+    --gasto-outros: #6b7680;
   }
   :root[data-tema='escuro'] {
     color-scheme: dark;
@@ -53,6 +63,15 @@
     --cat-3: #4f93a6;
     --cat-4: #9fd3ac;
     --cat-5: #c9735b;
+    --gasto-1: #35a06a;
+    --gasto-2: #b98226;
+    --gasto-3: #2b9cc0;
+    --gasto-4: #cf5a48;
+    --gasto-5: #9379c9;
+    --gasto-6: #8fa83c;
+    --gasto-7: #d06a94;
+    --gasto-8: #5b82cc;
+    --gasto-outros: #8b979e;
   }
   body {
     transition: background-color 0.3s;
@@ -116,12 +135,6 @@
   .chip {
     @apply inline-flex min-h-11 shrink-0 items-center rounded-full vidro px-4 text-sm font-medium whitespace-nowrap text-slate transition hover:text-ink active:scale-95 aria-pressed:bg-ink aria-pressed:text-cream;
   }
-  .seg {
-    @apply flex rounded-full border border-sand/40 bg-sand/30 p-1 backdrop-blur-md;
-  }
-  .seg > button {
-    @apply min-h-11 flex-1 rounded-full px-3 text-sm font-semibold text-slate transition aria-pressed:reflexo aria-pressed:bg-ink aria-pressed:text-cream;
-  }
   .campo {
     @apply mt-1 block min-h-12 w-full max-w-full min-w-0 rounded-2xl border border-slate/50 bg-card px-4 text-base font-normal text-ink;
   }
@@ -163,6 +176,16 @@
 /* A curva se desenha da esquerda para a direita uma única vez. */
 .revelar {
   animation: revelar 0.45s ease-out;
+}
+/* O anel se abre no sentido do relógio. */
+.girar {
+  stroke-dasharray: 1;
+  animation: girar 0.5s ease-out;
+}
+@keyframes girar {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 /* Em CSS, e não na biblioteca: a animação dela recomeçava a cada redesenho e deixava as barras sumidas. */
 .desenho .recharts-bar-rectangles {

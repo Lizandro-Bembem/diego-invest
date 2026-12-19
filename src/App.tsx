@@ -39,7 +39,8 @@ function Telas() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    // Sem transição de baixa prioridade: em aparelho lento, a troca de tela ficava esperando as animações de números.
+    <BrowserRouter useTransitions={false}>
       <ProvedorDados>
         <div className="mx-auto min-h-dvh max-w-[430px]">
           <Telas />
