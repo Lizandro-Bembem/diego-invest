@@ -13,7 +13,7 @@ export async function GET(pedido: Request): Promise<Response> {
       status: r.status,
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': r.ok ? 'public, s-maxage=300' : 'no-store',
+        'Cache-Control': r.ok ? 'public, s-maxage=1800' : 'no-store',
       },
     })
   } catch {

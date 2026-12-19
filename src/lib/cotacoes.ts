@@ -17,6 +17,8 @@ export const IBOVESPA = '^BVSP'
 const MOEDAS: Record<string, string> = {
   BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', XRP: 'ripple', ADA: 'cardano', USDT: 'tether', USDC: 'usd-coin',
 }
+/** A brapi gratuita renova os preços a cada 30 minutos e limita a 1.000 consultas por mês. */
+const VALIDADE_BRAPI_MS = 30 * 60_000
 const VALIDADE_MS = 5 * 60_000
 /** A brapi libera estes sem chave. */
 const SEM_CHAVE = ['PETR4', 'MGLU3', 'VALE3', 'ITUB4']
@@ -45,7 +47,8 @@ async function buscarJson(url: string): Promise<unknown> {
     throw new ErroCotacao('Sem resposta da fonte. Verifique sua conexão.')
   }
   if (r.status === 429) throw new ErroCotacao('Limite de consultas atingido. Tente de novo em alguns minutos.')
-  if (r.status === 401 || r.status === 403) throw new ErroCotacao(FALTA_CHAVE)
+  if (r.status === 401) throw new ErroCotacao(import.meta.env.VITE_TEM_CHAVE_BRAPI ? 'A chave BRAPI_TOKEN não foi aceita.' : FALTA_CHAVE)
+  if (r.status === 403) throw new ErroCotacao('Não incluída no seu plano da fonte.')
   if (r.status === 404) throw new ErroCotacao('Código não encontrado na fonte.')
   if (!r.ok) throw new ErroCotacao('Fonte indisponível no momento.')
   try {
@@ -77,12 +80,20 @@ function buscar(simbolo: string, forcar: boolean): Promise<EstadoCotacao> {
   return atual
 }
 
+let filaBrapi: Promise<unknown> = Promise.resolve()
+/** O plano gratuito da brapi aceita uma consulta por vez; pedidos juntos voltariam com erro 429. */
+function naFila(url: string): Promise<unknown> {
+  const pedido = filaBrapi.then(() => buscarJson(url))
+  filaBrapi = pedido.catch(() => undefined)
+  return pedido
+}
+
 async function consultar(simbolo: string, forcar: boolean): Promise<EstadoCotacao> {
   if (!import.meta.env.VITE_TEM_CHAVE_BRAPI && !MOEDAS[simbolo] && !SEM_CHAVE.includes(simbolo)) {
     return { tipo: 'erro', mensagem: FALTA_CHAVE }
   }
   const salvo = cache.get(simbolo)
-  if (!forcar && salvo && Date.now() - salvo.em < VALIDADE_MS) return { tipo: 'ok', cotacao: salvo.cotacao }
+  if (!forcar && salvo && Date.now() - salvo.em < (MOEDAS[simbolo] ? VALIDADE_MS : VALIDADE_BRAPI_MS)) return { tipo: 'ok', cotacao: salvo.cotacao }
   try {
     const id = MOEDAS[simbolo]
     const cotacao = id
@@ -92,7 +103,7 @@ async function consultar(simbolo: string, forcar: boolean): Promise<EstadoCotaca
           ),
           id,
         )
-      : lerBrapi(await buscarJson(`/api/brapi/quote/${encodeURIComponent(simbolo)}`))
+      : lerBrapi(await naFila(`/api/brapi/quote/${encodeURIComponent(simbolo)}`))
     if (!cotacao) throw new ErroCotacao('A fonte respondeu em um formato inesperado.')
     cache.set(simbolo, { em: Date.now(), cotacao })
     return { tipo: 'ok', cotacao }
